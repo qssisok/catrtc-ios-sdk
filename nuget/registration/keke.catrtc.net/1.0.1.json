@@ -1,0 +1,8 @@
+{
+  "@id": "https://qssisok.github.io/CatRTCKit/nuget/registration/keke.catrtc.net/1.0.1.json",
+  "@type": "Package",
+  "catalogEntry": "https://qssisok.github.io/CatRTCKit/nuget/registration/keke.catrtc.net/metadata-1.0.1.json",
+  "packageContent": "https://qssisok.github.io/CatRTCKit/nuget/flat/keke.catrtc.net/1.0.1/keke.catrtc.net.1.0.1.nupkg",
+  "registration": "https://qssisok.github.io/CatRTCKit/nuget/registration/keke.catrtc.net/index.json",
+  "listed": true
+}
