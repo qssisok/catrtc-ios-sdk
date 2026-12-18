@@ -1,5 +1,5 @@
 {
-  "@id": "https://qssisok.github.io/CatRTCKit/nuget/registration/keke.catrtc.net/metadata-1.0.1.json",
+  "@id": "https://qssisok.github.io/catrtc-ios-sdk/nuget/registration/keke.catrtc.net/metadata-1.0.1.json",
   "@type": "PackageDetails",
   "id": "Keke.CatRTC.Net",
   "version": "1.0.1",
@@ -18,7 +18,7 @@
   "licenseExpression": "MIT",
   "licenseUrl": "https://licenses.nuget.org/MIT",
   "listed": true,
-  "packageContent": "https://qssisok.github.io/CatRTCKit/nuget/flat/keke.catrtc.net/1.0.1/keke.catrtc.net.1.0.1.nupkg",
+  "packageContent": "https://qssisok.github.io/catrtc-ios-sdk/nuget/flat/keke.catrtc.net/1.0.1/keke.catrtc.net.1.0.1.nupkg",
   "dependencyGroups": [
     {
       "targetFramework": "net8.0-windows10.0.20348",

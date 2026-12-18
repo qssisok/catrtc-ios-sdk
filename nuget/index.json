@@ -2,15 +2,15 @@
   "version": "3.0.0",
   "resources": [
     {
-      "@id": "https://qssisok.github.io/CatRTCKit/nuget/flat/",
+      "@id": "https://qssisok.github.io/catrtc-ios-sdk/nuget/flat/",
       "@type": "PackageBaseAddress/3.0.0"
     },
     {
-      "@id": "https://qssisok.github.io/CatRTCKit/nuget/registration/",
+      "@id": "https://qssisok.github.io/catrtc-ios-sdk/nuget/registration/",
       "@type": "RegistrationsBaseUrl/3.6.0"
     },
     {
-      "@id": "https://qssisok.github.io/CatRTCKit/nuget/registration/",
+      "@id": "https://qssisok.github.io/catrtc-ios-sdk/nuget/registration/",
       "@type": "RegistrationsBaseUrl"
     }
   ]

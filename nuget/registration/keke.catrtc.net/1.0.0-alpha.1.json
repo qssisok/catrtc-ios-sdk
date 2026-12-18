@@ -1,8 +1,8 @@
 {
-  "@id": "https://qssisok.github.io/CatRTCKit/nuget/registration/keke.catrtc.net/1.0.0-alpha.1.json",
+  "@id": "https://qssisok.github.io/catrtc-ios-sdk/nuget/registration/keke.catrtc.net/1.0.0-alpha.1.json",
   "@type": "Package",
-  "catalogEntry": "https://qssisok.github.io/CatRTCKit/nuget/registration/keke.catrtc.net/metadata-1.0.0-alpha.1.json",
-  "packageContent": "https://qssisok.github.io/CatRTCKit/nuget/flat/keke.catrtc.net/1.0.0-alpha.1/keke.catrtc.net.1.0.0-alpha.1.nupkg",
-  "registration": "https://qssisok.github.io/CatRTCKit/nuget/registration/keke.catrtc.net/index.json",
+  "catalogEntry": "https://qssisok.github.io/catrtc-ios-sdk/nuget/registration/keke.catrtc.net/metadata-1.0.0-alpha.1.json",
+  "packageContent": "https://qssisok.github.io/catrtc-ios-sdk/nuget/flat/keke.catrtc.net/1.0.0-alpha.1/keke.catrtc.net.1.0.0-alpha.1.nupkg",
+  "registration": "https://qssisok.github.io/catrtc-ios-sdk/nuget/registration/keke.catrtc.net/index.json",
   "listed": true
 }
