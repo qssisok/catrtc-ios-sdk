@@ -1,0 +1,44 @@
+name: CocoaPods consumer
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  consumer:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Create an independent application using the published guide
+        run: |
+          mkdir "$RUNNER_TEMP/RoomDemo"
+          cp README.md "$RUNNER_TEMP/RoomDemo/"
+          cd "$RUNNER_TEMP/RoomDemo"
+          python3 - <<'PY'
+          from pathlib import Path
+          docs = Path("README.md").read_text()
+          Path("Podfile").write_text(docs.split("~~~ruby\n")[1].split("~~~")[0].replace("YourApp","RoomDemo"))
+          Path("RoomAudio.swift").write_text(docs.split("~~~swift\n")[1].split("~~~")[0])
+          Path("Main.swift").write_text('import SwiftUI\nimport CatRTCKit\n@main struct Demo: App { var body: some Scene { WindowGroup { Text("CatRTC") } } }\n')
+          PY
+          gem install xcodeproj --no-document --user-install
+          ruby -rxcodeproj - <<'RB'
+          project = Xcodeproj::Project.new('RoomDemo.xcodeproj')
+          target = project.new_target(:application, 'RoomDemo', :ios, '15.0')
+          %w[RoomAudio.swift Main.swift].each { |name| target.source_build_phase.add_file_reference(project.new_file(name)) }
+          target.build_configurations.each do |config|
+            config.build_settings['GENERATE_INFOPLIST_FILE'] = 'YES'
+            config.build_settings['PRODUCT_BUNDLE_IDENTIFIER'] = 'org.example.catrtc.consumer'
+            config.build_settings['SWIFT_VERSION'] = '5.0'
+          end
+          project.save
+          RB
+      - name: Resolve the public spec and link the sample app
+        run: |
+          cd "$RUNNER_TEMP/RoomDemo"
+          pod install
+          xcodebuild -workspace RoomDemo.xcworkspace -scheme RoomDemo -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
