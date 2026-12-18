@@ -1,0 +1,18 @@
+{
+  "name": "CatRTCBindingLiveKitWebRTC",
+  "version": "150.7871.10",
+  "summary": "LiveKit upstream binary for CatRTCKit (LiveKitWebRTC).",
+  "homepage": "https://github.com/livekit/webrtc-xcframework",
+  "authors": "LiveKit",
+  "license": {
+    "type": "BSD-3-Clause"
+  },
+  "platforms": {
+    "ios": "15.0"
+  },
+  "source": {
+    "http": "https://github.com/livekit/webrtc-xcframework/releases/download/150.7871.10/LiveKitWebRTC.xcframework.zip",
+    "sha256": "8a521ec9ce843b143310c92260077717d3ddb4df82c21f3d99da92c455b7dd60"
+  },
+  "vendored_frameworks": "LiveKitWebRTC.xcframework"
+}

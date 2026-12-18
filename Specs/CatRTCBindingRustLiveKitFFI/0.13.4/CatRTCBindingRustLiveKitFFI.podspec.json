@@ -1,0 +1,18 @@
+{
+  "name": "CatRTCBindingRustLiveKitFFI",
+  "version": "0.13.4",
+  "summary": "LiveKit upstream binary for CatRTCKit (RustLiveKitFFI).",
+  "homepage": "https://github.com/livekit/livekit-ffi-xcframework",
+  "authors": "LiveKit",
+  "license": {
+    "type": "Apache-2.0"
+  },
+  "platforms": {
+    "ios": "15.0"
+  },
+  "source": {
+    "http": "https://github.com/livekit/livekit-ffi-xcframework/releases/download/0.13.4/RustLiveKitFFI.xcframework.zip",
+    "sha256": "8ce8b56643a331f102ec7dc9430c88e98b02dae05ab31eb6e0e01242632ddb3b"
+  },
+  "vendored_frameworks": "RustLiveKitFFI.xcframework"
+}
