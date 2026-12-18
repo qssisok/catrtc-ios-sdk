@@ -5,10 +5,10 @@
 | 平台 | 版本与安装方式 | 当前能力 |
 | --- | --- | --- |
 | iOS 15+ | CatRTCKit 1.0.1 · CocoaPods / SwiftPM | 语聊房真实收发、媒体音、上下麦、远端订阅、水晶球 |
-| Android 8+ | [Maven / AAR](https://github.com/qssisok/catrtc-android-sdk) 1.0.0 | 与 iOS、Windows 同房双向语音、媒体音、上下麦、远端订阅、水晶球 |
-| Windows x64 | [NuGet](https://github.com/qssisok/catrtc-windows-sdk) 1.0.0 | .NET 8、WASAPI 共享媒体音、加密收发、麦位与静音控制、水晶球 |
+| Android 8+ | [Maven / AAR](https://github.com/qssisok/catrtc-android-sdk) 1.0.1 | 与 iOS、Windows 同房双向语音、媒体音、上下麦、远端订阅、水晶球 |
+| Windows x64 | [NuGet](https://github.com/qssisok/catrtc-windows-sdk) 1.0.1 | .NET 8、WASAPI 共享媒体音、外放回声消除、加密收发、麦位控制和水晶球 |
 
-[在线开发者指南](https://qssisok.github.io/CatRTCKit/) · [iOS 发行版](https://github.com/qssisok/CatRTCKit/releases/tag/1.0.1) · [Android 发行版](https://github.com/qssisok/catrtc-android-sdk/releases/tag/v1.0.0) · [Windows 发行版](https://github.com/qssisok/catrtc-windows-sdk/releases/tag/v1.0.0)
+[在线开发者指南](https://qssisok.github.io/CatRTCKit/) · [iOS 发行版](https://github.com/qssisok/CatRTCKit/releases/tag/1.0.1) · [Android 发行版](https://github.com/qssisok/catrtc-android-sdk/releases/tag/v1.0.1) · [Windows 发行版](https://github.com/qssisok/catrtc-windows-sdk/releases/tag/v1.0.1)
 
 **三端可进入同一语聊房。** iOS、Android 和 Windows 的安装与示例见第 02、05、06 节。第 08 节说明如何按方向核对通话与监控，以及本次验证的设备范围。
 
@@ -187,11 +187,11 @@ android {
 }
 
 dependencies {
-    implementation("com.keke.catrtc:catrtc-android-sdk:1.0.0")
+    implementation("com.keke.catrtc:catrtc-android-sdk:1.0.1")
 }
 ~~~
 
-需要本地源时，从 [Android 发行页](https://github.com/qssisok/catrtc-android-sdk/releases/tag/v1.0.0) 下载 `catrtc-maven.zip`，按 SHA256SUMS 校验并解压至项目根目录的 catrtc-maven 文件夹。将第一个仓库的 URL 表达式替换为 `uri(rootDir.resolve("catrtc-maven"))`。第三方依赖仍从 Google Maven、Maven Central 和上述 JitPack 源获取。
+需要本地源时，从 [Android 发行页](https://github.com/qssisok/catrtc-android-sdk/releases/tag/v1.0.1) 下载 `catrtc-maven.zip`，按 SHA256SUMS 校验并解压至项目根目录的 catrtc-maven 文件夹。将第一个仓库的 URL 表达式替换为 `uri(rootDir.resolve("catrtc-maven"))`。第三方依赖仍从 Google Maven、Maven Central 和上述 JitPack 源获取。
 
 **语聊房接入**
 
@@ -254,6 +254,13 @@ class RoomAudio(
 
 语聊房使用 joinRoomAudio，使用媒体音量，申请 48 kHz。通过 AudioManager 的 MODE_NORMAL、活动播放的 USAGE_MEDIA 和当前音频设备核对实际路由。joinAudio 面向一对一通话。请勿同时运行其他录音引擎。Oboe 本地混音、音效和声卡控制暂未接入房间发布轨道。
 
+**如何排查有上行但对端无声**
+
+1. 先看业务麦位、发言权限和 muted。闭麦、下麦或权限被收回时不会补偿或自动开麦。完整重连后 SDK 会再次核对本地开麦意图。
+2. 在语聊房开麦时，对比同一秒的 captureLevel 与 audioLevel。前者取自采集回调，后者从 1.0.1 起取自音频处理后、编码前的电平，取值 0 至 100。两者都低时先查麦克风、系统权限和是否有其他应用占用。空值表示没有测量。
+3. 如果采集有声、处理后接近零，记录远端播放内容、路由、aecEnabled、echoRecoveryCount，结合对端 decodedLevel 和 decodedFrames 定位。持续强纯音或 10 毫秒重复波形可能让软件回声消除过度压制近端语音。1.0.1 在 48 kHz 单声道、参考稳定且连续过度抑制时，去除周期性分量后补偿近端信号。回声消除保持开启，正常帧不修改。建议在目标设备复核音乐、移动外放与轻声双讲。
+4. 水晶球按 UID 核对 audio_level、aec_enabled、码率、路由、麦位与静音状态。aecEnabled 表示采集轨的回声消除配置，不能用来估算衰减量。captureLevel、每个采样周期补偿的 10 毫秒帧数 echoRecoveryCount 及远端解码计数只在本地回调中提供。新增诊断值不参与 Kotlin 数据类的 copy 和相等性比较，持久化时请单独提取。
+
 **跨端验证范围**　Android 15 模拟器和 iPhone 真机在独立测试房完成了媒体路由、麦位控制、静音、加密收发和监控核对。模拟器的虚拟麦克风在长时间采集时曾返回全零样本，独立 AudioRecord 应用中也能复现。连续双向测试使用测试应用在安卓录音回调叠加的已知语音，正式包不带测试音。请在目标真机上复核长时采集、外放回声和听感。
 
 ## 06 · Windows 接入
@@ -263,10 +270,10 @@ class RoomAudio(
 ~~~powershell
 if (!(Test-Path .\nuget.config)) { dotnet new nugetconfig }
 dotnet nuget add source https://qssisok.github.io/CatRTCKit/nuget/index.json --name CatRTC --configfile .\nuget.config
-dotnet add package Keke.CatRTC.Net --version 1.0.0
+dotnet add package Keke.CatRTC.Net --version 1.0.1
 ~~~
 
-也可从 [Windows 发行页](https://github.com/qssisok/catrtc-windows-sdk/releases/tag/v1.0.0) 下载 nupkg，用 SHA256SUMS 校验后加入本地源。部署时保留 dotnet publish -c Release -r win-x64 的完整输出，包含 livekit_ffi.dll。桌面应用需有麦克风权限。
+也可从 [Windows 发行页](https://github.com/qssisok/catrtc-windows-sdk/releases/tag/v1.0.1) 下载 nupkg，用 SHA256SUMS 校验后加入本地源。部署时保留 dotnet publish -c Release -r win-x64 的完整输出，包含 livekit_ffi.dll。桌面应用需有麦克风权限。
 
 以网关 HTTPS 根地址、UID 和房间 ID 为控制台参数。生产环境由业务服务端验证登录态和麦位，按需给 CatGatewayClient 传入配置了业务鉴权的 HttpClient。业务授予发布权限后，依次输入 seat、open。测试过程中可用 mute、open、down 和 quit 控制状态。
 
@@ -283,7 +290,7 @@ rtc.OnConnectionFatalError += (code, reason) =>
     Console.Error.WriteLine($"RTC {code} {reason}");
 rtc.OnTelemetryError += kind => Console.Error.WriteLine($"遥测异常 {kind}");
 rtc.OnMediaSample += s => Console.WriteLine(
-    $"{s.Role} muted={s.Muted} mode={s.AudioMode} tx={s.TxKbps:F1} rx={s.RxKbps:F1} kbps");
+    $"{s.Role} muted={s.Muted} mode={s.AudioMode} aec={s.AecEnabled} tx={s.TxKbps:F1} rx={s.RxKbps:F1} kbps");
 
 var config = await gateway.FetchJoinConfigAsync(args[1], args[2]);
 if (config.Provider != "catrtc")
@@ -322,7 +329,14 @@ finally
 | 续期和切房 | OnTokenPrivilegeWillExpire 触发后为同一房间和 UID 换取新 Token，调用 RefreshAuthInfo 更新遥测凭据和到期提醒。信令续期由 LiveKit 管理。切房前等待退房完成。 |
 | 回调 | OnMediaSample 返回本地统计，OnRemoteAudioSample 按 UID 给出远端解码帧和电平。OnTelemetryError 表示上报或统计异常。更新界面时切回 UI 线程。 |
 
-房间默认使用 WASAPI 共享模式和 Multimedia 端点。在线麦克风及混音采用 48 kHz 单声道，实际设备格式单独记录。Windows SDK 未开启 AEC，建议用耳机。ASIO、独占模式、进程内录、伴奏和音效暂未接入在线发布轨道。[Windows API 与迁移说明](https://github.com/qssisok/catrtc-windows-sdk#readme)
+房间默认使用 WASAPI 共享模式和 Multimedia 端点。在线麦克风及混音采用 48 kHz 单声道，实际设备格式单独记录。ASIO、独占模式、进程内录、伴奏和音效暂未接入在线发布轨道。[Windows API 与迁移说明](https://github.com/qssisok/catrtc-windows-sdk#readme)
+
+**Windows 外放与音质**
+
+1. 共享外放时默认启用 WebRTC 回声消除，参考信号取自送入播放缓冲的最终混音。处理只作用于麦克风，不额外开启自动增益、降噪和高通。媒体音量仍由系统控制。
+2. 使用 `OnMediaSample` 检查 `AecEnabled`。开麦并收到近期播放参考后为 true。耳机、听筒和显式 `StudioDirect` 旁路。未发布时为空。外放时若一直为 false，先检查档位、输出端点及混音帧是否在增长。
+3. 1.0.1 将手动创建 `CatRtcConfig` 时的默认档位改为 `MusicStereo`。网关显式下发的档位仍然优先。已有声卡或机架负责消回声的应用应显式选择 `StudioDirect`，避免重复处理。档位名不代表麦克风的实际声道数。
+4. 验收时依次测远端单讲、近端轻声、双讲，在接收端比较回声和近端清晰度。切换耳机后先重新加入房间，确认旁路状态。长延迟和强反射可能令轻声变弱，音乐或演唱场景建议佩戴耳机试听。
 
 ## 07 · iOS 事件与错误处理
 
@@ -364,9 +378,11 @@ Windows 在有真实输出设备时核对 WASAPI_SHARED_MULTIMEDIA、输出端�
 
 三端验收时让每端轮流单独发声，另外两端都应收到该 UID 的解码音频。然后三端同时开麦，每端依次闭麦、开麦、下麦、重新上麦。用同一时间段的上行、对端下行和逐轨声音交叉检查。多人同时说话时，下行包含多路流。
 
-**本次验证范围**　Windows x64 云端运行双客户端加密媒体测试，以两种频率的测试音检查实际混音输出。三端同房测试在 Mac 上载入同一 Windows NuGet 包的 .NET 媒体核心，使用测试音频输入输出，另两端为 Android 模拟器和 iPhone 真机。未实测 Windows 物理声卡、系统音量键和外放回声。部署前请在目标设备复核。
+**验证范围**　[Windows x64 云测](https://github.com/qssisok/catrtc-windows-sdk/actions/runs/50257509476)覆盖两路加密音频、混音、麦位控制和模拟回声。30、57、90 毫秒延迟的合成信号测试中，回声衰减为 39.6 至 40.8 dB。该数据不能代表物理设备声学表现。跨端测试在 Mac 上载入同一 NuGet 包的 .NET 媒体核心，使用中文语音和模拟回声输入，与 Android 模拟器和 iPhone 真机进入同一房间。测试端点不填报 Windows 设备与路由字段。请在目标设备实测声卡、音量键、回声与听感。
 
 ## 09 · 版本与支持
+
+**1.0.1 升级要点**　Android 新增周期性播放下的语音保护，`audioLevel` 改为编码前电平。若监控需要原始录音电平，应读取本地 `captureLevel`。Windows 新增共享外放回声消除。两端请重新编译宿主，检查依赖锁文件、路由与静音状态。iOS 保留现有版本即可。
 
 [iOS 1.0.1](https://github.com/qssisok/CatRTCKit/releases/tag/1.0.1) 补齐 SwiftPM 测试目录，音频实现与 1.0.0 一致。使用官方预编译 LiveKit 2.21.0。Android 1.0.0 默认使用在线房间，升级自预览版时传入 Android 应用上下文和网关，移除回环注入。Windows 1.0.0 接入在线房间。升级自 alpha 时重新编译，去掉旧版 catrtc_ffi.dll 的复制步骤，核对业务授权、开麦结果和遥测。升级时先在测试房运行完整的多端验收。回退时将依赖和锁文件一起恢复到已验证版本。
 
