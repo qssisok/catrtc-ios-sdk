@@ -10,7 +10,7 @@
 
 [在线开发者指南](https://qssisok.github.io/CatRTCKit/) · [iOS 发行版](https://github.com/qssisok/CatRTCKit/releases/tag/1.0.1) · [Android 发行版](https://github.com/qssisok/catrtc-android-sdk/releases/tag/v1.0.0) · [Windows 发行版](https://github.com/qssisok/catrtc-windows-sdk/releases/tag/v1.0.0-alpha.1)
 
-**Android 和 iOS 可在同一语聊房双向通话。** 本次跨端验收使用 Android 15 模拟器和 iPhone 真机，覆盖媒体路由、录音、远端解码、麦位、静音和监控。上线前请用目标机型和实际耳机检查音量、回声和听感。Windows 暂限本地联调。
+**Android 和 iOS 可在同一语聊房双向通话。** 第 05 节列出接入步骤和本次跨端验证范围。Windows 暂限本地联调。
 
 ## 01 · 接入前准备
 
@@ -254,6 +254,8 @@ class RoomAudio(
 
 语聊房使用 joinRoomAudio，使用媒体音量，申请 48 kHz。通过 AudioManager 的 MODE_NORMAL、活动播放的 USAGE_MEDIA 和当前音频设备核对实际路由。joinAudio 面向一对一通话。请勿同时运行其他录音引擎。Oboe 本地混音、音效和声卡控制暂未接入房间发布轨道。
 
+**跨端验证范围**　Android 15 模拟器和 iPhone 真机在独立测试房完成了媒体路由、麦位控制、静音、加密收发和监控核对。模拟器的虚拟麦克风在长时间采集时曾返回全零样本，独立 AudioRecord 应用中也能复现。连续双向测试使用测试应用在安卓录音回调叠加的已知语音，正式包不带测试音。请在目标真机上复核长时采集、外放回声和听感。
+
 ## 06 · Windows 接入
 
 面向 .NET 8、Windows x64，目标框架 net8.0-windows10.0.20348.0。在项目目录的 PowerShell 中执行。使用项目级 NuGet 配置，保留 nuget.org 以还原 NAudio。已配置 CatRTC 源时只需执行最后一行。
@@ -309,7 +311,7 @@ foreach (var input in rtc.EnumerateInputDevices())
 
 Android 使用系统媒体音量。用 adb shell dumpsys audio 核对当前应用正在播放的 AudioTrack 的 USAGE_MEDIA，确认 MODE_NORMAL。Android 13 以下可能无法取得实际输出路由，空值按未知处理。
 
-iOS 语聊房外放开麦时核对系统实际模式 Default、类别 PlayAndRecord、当前采样率和输入输出设备。纯收听时可能使用 Playback。检查媒体音量、AEC 和麦克风权限，不能仅凭 music_stereo 档位判断物理声道。单向无声时先比较发送端上行和接收端下行，再核对密钥、订阅、静音与本机播放路由。
+iOS 语聊房外放开麦时核对系统实际模式 Default、类别 PlayAndRecord、当前采样率和输入输出设备。纯收听时可能使用 Playback。本次 iPhone 开麦时系统采样率为 48 kHz，远端混音回调为 32 kHz，分别按实际值记录。检查媒体音量、AEC 和麦克风权限，不能仅凭 music_stereo 档位判断物理声道。单向无声时先比较发送端上行和接收端下行，再核对密钥、订阅、静音与本机播放路由。
 
 ## 09 · 版本与支持
 
