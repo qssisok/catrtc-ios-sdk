@@ -4,11 +4,11 @@
 
 | 平台 | 版本与安装方式 | 当前能力 |
 | --- | --- | --- |
-| iOS 15+ | CatRTCKit 1.0.1 · CocoaPods / SwiftPM | 语聊房真实收发、媒体音、上下麦、远端订阅、水晶球 |
+| iOS 15+ | CatRTCKit 1.0.2 · CocoaPods / SwiftPM | 语聊房真实收发、媒体音、上下麦、远端订阅、水晶球 |
 | Android 8+ | [Maven / AAR](https://github.com/qssisok/catrtc-android-sdk) 1.0.1 | 与 iOS、Windows 同房双向语音、媒体音、上下麦、远端订阅、水晶球 |
 | Windows x64 | [NuGet](https://github.com/qssisok/catrtc-windows-sdk) 1.0.1 | .NET 8、WASAPI 共享媒体音、外放回声消除、加密收发、麦位控制和水晶球 |
 
-[在线开发者指南](https://qssisok.github.io/CatRTCKit/) · [iOS 发行版](https://github.com/qssisok/CatRTCKit/releases/tag/1.0.1) · [Android 发行版](https://github.com/qssisok/catrtc-android-sdk/releases/tag/v1.0.1) · [Windows 发行版](https://github.com/qssisok/catrtc-windows-sdk/releases/tag/v1.0.1)
+[在线开发者指南](https://qssisok.github.io/CatRTCKit/) · [iOS 发行版](https://github.com/qssisok/CatRTCKit/releases/tag/1.0.2) · [Android 发行版](https://github.com/qssisok/catrtc-android-sdk/releases/tag/v1.0.1) · [Windows 发行版](https://github.com/qssisok/catrtc-windows-sdk/releases/tag/v1.0.1)
 
 **三端可进入同一语聊房。** iOS、Android 和 Windows 的安装与示例见第 02、05、06 节。第 08 节说明如何按方向核对通话与监控，以及本次验证的设备范围。
 
@@ -21,7 +21,7 @@
 
 ## 02 · iOS 安装
 
-[CocoaPods 官方 Trunk 已改为只读](https://blog.cocoapods.org/Future-of-Xcodeproj/)。CatRTCKit 通过自己的 Specs 仓库发版，已有项目可保留 Podfile.lock，升级时按需更新指定依赖。新项目可优先选 SwiftPM。
+CatRTCKit 通过自己的 Specs 仓库发版，无需写入 CocoaPods 官方 Trunk。已有项目可保留 Podfile.lock，升级时按需更新指定依赖。新项目可优先选 SwiftPM。
 
 使用 CocoaPods 1.16.2 和支持 Swift 6.2 工具链的 Xcode。将下列仓库加在 Podfile 顶部。保留项目原有的公共源及其他依赖，把目标名换成自己的工程名。
 
@@ -32,13 +32,13 @@ platform :ios, '15.0'
 
 target 'YourApp' do
   use_frameworks!
-  pod 'CatRTCKit', '1.0.1'
+  pod 'CatRTCKit', '1.0.2'
 end
 ~~~
 
 运行 `pod install --repo-update`，在 Xcode 打开生成的 xcworkspace。首次安装会从 LiveKit 官方发行页下载三个预编译依赖。已集成其他 LiveKit 或 WebRTC 二进制时，先检查是否存在重复框架。
 
-使用 SwiftPM 时，在 Xcode 的 Add Package Dependencies 中添加 `https://github.com/qssisok/CatRTCKit.git`，选择 Exact Version 1.0.1 和产品 CatRTCKit。一个应用目标只选一种安装方式。
+使用 SwiftPM 时，在 Xcode 的 Add Package Dependencies 中添加 `https://github.com/qssisok/CatRTCKit.git`，选择 Exact Version 1.0.2 和产品 CatRTCKit。一个应用目标只选一种安装方式。
 
 在 Info.plist 添加 `NSMicrophoneUsageDescription`，说明用户开麦后将向同房成员发送声音。局域网开发联调按需配置 `NSLocalNetworkUsageDescription`。发布环境使用 HTTPS 和 WSS。
 
@@ -382,7 +382,9 @@ Windows 在有真实输出设备时核对 WASAPI_SHARED_MULTIMEDIA、输出端�
 
 ## 09 · 版本与支持
 
-**1.0.1 升级要点**　Android 新增周期性播放下的语音保护，`audioLevel` 改为编码前电平。若监控需要原始录音电平，应读取本地 `captureLevel`。Windows 新增共享外放回声消除。两端请重新编译宿主，检查依赖锁文件、路由与静音状态。iOS 保留现有版本即可。
+**iOS 1.0.2**　修复下麦后重新上麦可能留在闭麦状态的问题。服务端确认麦位后再发起开麦操作。SDK 重建已撤权的发布连接时会核验当前业务意图和新连接权限。收到真实撤权时立即停发，需再次授权和主动开麦。请按实际发布状态显示麦克风图标。使用 CocoaPods 的旧项目请更新 Podfile 中的指定版本并运行 `pod update CatRTCKit --repo-update`。
+
+**Android、Windows 1.0.1**　Android 新增周期性播放下的语音保护，`audioLevel` 改为编码前电平。若监控需要原始录音电平，应读取本地 `captureLevel`。Windows 新增共享外放回声消除。两端请重新编译宿主，检查依赖锁文件、路由与静音状态。
 
 [iOS 1.0.1](https://github.com/qssisok/CatRTCKit/releases/tag/1.0.1) 补齐 SwiftPM 测试目录，音频实现与 1.0.0 一致。使用官方预编译 LiveKit 2.21.0。Android 1.0.0 默认使用在线房间，升级自预览版时传入 Android 应用上下文和网关，移除回环注入。Windows 1.0.0 接入在线房间。升级自 alpha 时重新编译，去掉旧版 catrtc_ffi.dll 的复制步骤，核对业务授权、开麦结果和遥测。升级时先在测试房运行完整的多端验收。回退时将依赖和锁文件一起恢复到已验证版本。
 

@@ -143,18 +143,21 @@ final class MediaTests: XCTestCase {
             XCTAssertFalse(tx.isPublishing)
 
             // A new seat after a real revoke replaces the retired sender.
-            let retired = tx.room
-            _ = try await gateway.fetchJoinSession(uid: "72001", isOnMic: true, request: request)
-            tx.setMicrophonePublishEnabled(true)
-            for _ in 0..<80 where !tx.isPublishing { try await Task.sleep(nanoseconds: 100_000_000) }
-            XCTAssertTrue(tx.isPublishing)
-            XCTAssertFalse(tx.room === retired)
-            _ = try await gateway.fetchJoinSession(uid: "72001", isOnMic: false, request: request)
-            for _ in 0..<50 where tx.canPublish || tx.isPublishing {
-                try await Task.sleep(nanoseconds: 100_000_000)
+            for cycle in 0..<3 {
+                let retired = tx.room
+                _ = try await gateway.fetchJoinSession(uid: "72001", isOnMic: true, request: request)
+                tx.setMicrophonePublishEnabled(true)
+                for _ in 0..<80 where !tx.isPublishing { try await Task.sleep(nanoseconds: 100_000_000) }
+                XCTAssertTrue(tx.isPublishing)
+                XCTAssertFalse(tx.room === retired)
+                if cycle > 0 { tx.setMicrophonePublishEnabled(false) }
+                _ = try await gateway.fetchJoinSession(uid: "72001", isOnMic: false, request: request)
+                for _ in 0..<50 where tx.canPublish || tx.isPublishing {
+                    try await Task.sleep(nanoseconds: 100_000_000)
+                }
+                XCTAssertFalse(tx.canPublish)
+                XCTAssertFalse(tx.isPublishing)
             }
-            XCTAssertFalse(tx.canPublish)
-            XCTAssertFalse(tx.isPublishing)
 
             // An out-of-date local seat must not grant itself permission during recovery.
             let oldRoom = tx.room

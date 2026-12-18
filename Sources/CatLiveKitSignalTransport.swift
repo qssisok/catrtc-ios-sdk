@@ -240,7 +240,9 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
         let request = UUID()
         micRequest = request
         micWanted = enabled
-        grantedForMicRequest = enabled && canPublish
+        // A newly granted seat may briefly see the retired publisher's permission.
+        // Carry confirmation only for an already open mic on the same connection.
+        grantedForMicRequest = enabled && !publisherRevoked && isPublishing && canPublish
         let previous = micTask
         micTask = Task { @MainActor [weak self] in
             await previous?.value
@@ -249,7 +251,8 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
                 // A seat grant and its LiveKit participant update may arrive in
                 // either order. Never publish before both checks have passed.
                 if enabled {
-                    let waits = self.isVoiceRoom && self.gateway != nil ? 15 : 50
+                    let canRefresh = self.isVoiceRoom && self.gateway != nil
+                    let waits = canRefresh ? (self.publisherRevoked ? 0 : 15) : 50
                     for _ in 0..<waits where !self.canPublish {
                         try await Task.sleep(nanoseconds: 100_000_000)
                         guard self.room === room, self.micRequest == request else { return }
@@ -267,7 +270,8 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
                     } else if restart {
                         throw URLError(.cannotLoadFromNetwork)
                     }
-                    guard self.canPublish, self.mayPublish?() != false else {
+                    guard self.room === room, self.joined, self.micRequest == request, self.micWanted,
+                          self.canPublish, self.mayPublish?() != false else {
                         throw NSError(domain: "CatRTC", code: CatErrorCode.publishUnauthorized,
                                       userInfo: [NSLocalizedDescriptionKey: "未获得麦位发布权限"])
                     }
@@ -338,6 +342,7 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
             return try CatFrameCryptor(passphrase: passphrase, salt: salt)
         }
         let replacement = makeRoom(profile: cfg.audioProfile, cryptor: key)
+        grantedForMicRequest = false
         room = replacement
         publishedOnConnection = false
         publisherRevoked = false
