@@ -160,7 +160,7 @@ final class RoomAudio {
 
 ## 05 · Android 接入
 
-使用 JDK 17。支持 arm64-v8a 和 armeabi-v7a。加入 CatRTC 公开 Maven 源即可按版本安装，无需登录。
+示例使用 AGP 8.5.2、Kotlin 1.9.24 和 JDK 17，Java 与 Kotlin 的 JVM 目标统一为 17。将以下代码合并到相应的配置块。支持 arm64-v8a 和 armeabi-v7a。加入 CatRTC 公开 Maven 源即可按版本安装，无需登录。
 
 ~~~kotlin
 // settings.gradle.kts
@@ -176,6 +176,14 @@ dependencyResolutionManagement {
 }
 
 // app/build.gradle.kts
+android {
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+}
+
 dependencies {
     implementation("com.keke.catrtc:catrtc-android-sdk:1.0.0-alpha.1")
 }
