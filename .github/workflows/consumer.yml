@@ -1,13 +1,21 @@
 name: CocoaPods consumer
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: macOS runner for both integration tests
+        type: choice
+        options:
+          - macos-26-intel
+          - macos-26
+        default: macos-26-intel
   push:
     branches: [main]
 permissions:
   contents: read
 jobs:
   consumer:
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -43,7 +51,7 @@ jobs:
           pod install
           xcodebuild -workspace RoomDemo.xcworkspace -scheme RoomDemo -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
   swiftpm:
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
