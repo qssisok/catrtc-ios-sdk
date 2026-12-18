@@ -1,0 +1,21 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+  <metadata>
+    <id>Keke.CatRTC.Net</id>
+    <version>1.0.0-alpha.1</version>
+    <authors>Keke Audio Team</authors>
+    <license type="expression">MIT</license>
+    <licenseUrl>https://licenses.nuget.org/MIT</licenseUrl>
+    <readme>README.md</readme>
+    <description>CatRTC Windows preview. Audio device, mixing and session APIs with an x64 native buffer. Remote media transport is not available in this preview.</description>
+    <tags>rtc webrtc audio opus asio wasapi livekit catrtc</tags>
+    <repository type="git" url="https://github.com/qssisok/catrtc-windows-sdk" commit="a9b5a319593e561cdf8d0e81dab3acdb78a4ee6c" />
+    <dependencies>
+      <group targetFramework="net8.0-windows10.0.20348">
+        <dependency id="NAudio" version="2.2.1" exclude="Build,Analyzers" />
+        <dependency id="NAudio.Asio" version="2.2.1" exclude="Build,Analyzers" />
+        <dependency id="NAudio.Wasapi" version="2.2.1" exclude="Build,Analyzers" />
+      </group>
+    </dependencies>
+  </metadata>
+</package>
