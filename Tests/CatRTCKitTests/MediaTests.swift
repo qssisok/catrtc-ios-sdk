@@ -1,0 +1,179 @@
+import AVFoundation
+import LiveKit
+import XCTest
+@testable import CatRTCKit
+
+final class MediaTests: XCTestCase {
+    func testWindowUsesPerStreamIntervalsAndDistinguishesSilenceFromNoReport() {
+        var window = CatRTPWindow()
+        let a = CatRTPWindow.Counter(timestampUs: 1_000_000, bytes: 100, received: 10, lost: 2)
+        let b = CatRTPWindow.Counter(timestampUs: 2_000_000, bytes: 1100, received: 29, lost: 3)
+        let c = CatRTPWindow.Counter(timestampUs: 2_500_000, bytes: 1100, received: 29, lost: 3)
+        XCTAssertNil(window.measure(["a": a, "b": a]).kbps)
+        let pair = window.measure(["a": b, "b": b])
+        XCTAssertEqual(pair.kbps, 16)
+        XCTAssertEqual(pair.loss, 5)
+        XCTAssertNil(window.measure(["a": b]).kbps)
+        let zero = window.measure(["a": c])
+        XCTAssertEqual(zero.kbps, 0)
+        XCTAssertNil(zero.loss)
+        XCTAssertNil(window.measure(["a": a]).kbps)
+        XCTAssertNil(window.measure([:]).kbps)
+        XCTAssertNil(window.measure(["a": b]).kbps)
+    }
+
+    func testUplinkStallRequiresRealAudioAndMeasuredZeros() {
+        var watch = CatUplinkWatch()
+        for _ in 0..<5 {
+            XCTAssertFalse(watch.stalled(kbps: nil, level: 80))
+            XCTAssertFalse(watch.stalled(kbps: 0, level: 0))
+        }
+        XCTAssertFalse(watch.stalled(kbps: 0, level: 1))
+        XCTAssertFalse(watch.stalled(kbps: 0, level: 50))
+        XCTAssertFalse(watch.stalled(kbps: 20, level: 50))
+        XCTAssertFalse(watch.stalled(kbps: 0, level: 60))
+        XCTAssertFalse(watch.stalled(kbps: nil, level: 80))
+        XCTAssertFalse(watch.stalled(kbps: 0, level: 70))
+        XCTAssertTrue(watch.stalled(kbps: 0, level: 80))
+    }
+
+    func testRoomAndCallKeepDifferentCaptureModes() {
+        for profile in [CatAudioProfile.voiceChat, .musicStereo] {
+            let room = CatLiveKitTransport.captureOptions(profile: profile, isVoiceRoom: true)
+            XCTAssertTrue(room.echoCancellation)
+            XCTAssertEqual(room.echoCancellationMode, .software)
+            XCTAssertEqual(room.noiseSuppressionMode, .software)
+        }
+        let call = CatLiveKitTransport.captureOptions(profile: .voiceChat, isVoiceRoom: false)
+        XCTAssertEqual(call.echoCancellationMode, .automatic)
+        let studio = CatLiveKitTransport.captureOptions(profile: .studioDirect, isVoiceRoom: true)
+        XCTAssertFalse(studio.echoCancellation || studio.autoGainControl || studio.noiseSuppression)
+    }
+
+    func testMeterAndMissingMetrics() throws {
+        let meter = CatCaptureLevel()
+        XCTAssertNil(meter.consume())
+        let samples = try tone()
+        meter.render(pcmBuffer: samples)
+        XCTAssertGreaterThan(try XCTUnwrap(meter.consume()), 0)
+        XCTAssertNil(meter.consume())
+        samples.floatChannelData![0].update(repeating: 0, count: Int(samples.frameLength))
+        meter.render(pcmBuffer: samples)
+        XCTAssertEqual(meter.consume(), 0)
+        let data = try JSONEncoder().encode(CatGatewayTelemetryRequest(roomId: "1", uid: "2", txLossPct: 0))
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertNil(json["audio_level"])
+        XCTAssertNil(json["rx_bitrate_kbps"])
+        XCTAssertEqual(json["tx_loss_pct"] as? Int, 0)
+    }
+
+    private func tone() throws -> AVAudioPCMBuffer {
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1))
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 480))
+        buffer.frameLength = 480
+        for i in 0..<480 { buffer.floatChannelData![0][i] = 0.25 * sin(2 * Float.pi * Float(i) / 80) }
+        return buffer
+    }
+
+    #if os(macOS)
+    // Opt-in. Requires a local development gateway and a running SFU.
+    @MainActor func testEncryptedAudioThroughLocalSFU() async throws {
+        guard let url = ProcessInfo.processInfo.environment["CATRTC_TEST_GATEWAY"].flatMap(URL.init(string:)) else {
+            throw XCTSkip("Set CATRTC_TEST_GATEWAY for the LiveKit integration test")
+        }
+        let gateway = CatGatewayClient(baseURL: url)
+        let room = String(Int.random(in: 910000000...919999999))
+        let request = CatGatewayTokenRequest(roomId: room, platform: "macos")
+        let tx = CatLiveKitTransport(), rx = CatLiveKitTransport()
+        try AudioManager.shared.setManualRenderingMode(true)
+        defer { try? AudioManager.shared.setManualRenderingMode(false) }
+        do {
+            for (uid, transport) in [("72001", tx), ("72002", rx)] {
+                let cfg = try await gateway.fetchJoinSession(uid: uid, isOnMic: false, request: request)
+                let cryptor = try CatFrameCryptor(passphrase: XCTUnwrap(cfg.encryptionKey), salt: XCTUnwrap(cfg.encryptionSalt))
+                try await transport.connect(url: XCTUnwrap(cfg.wsUrl), token: cfg.token, profile: cfg.audioProfile, cryptor: cryptor)
+                XCTAssertFalse(transport.canPublish)
+                transport.startTelemetry(gateway: gateway) { [weak transport] in (transport?.canPublish == true, false) }
+            }
+            let grant = try await gateway.fetchJoinSession(uid: "72001", isOnMic: true, request: request)
+            tx.updateToken(grant.token)
+            tx.setMicrophonePublishEnabled(true)
+            let meter = CatCaptureLevel()
+            let buffer = try tone()
+            var track: RemoteAudioTrack?
+            var peak = 0
+            for _ in 0..<650 {
+                if track == nil {
+                    track = rx.room?.remoteParticipants.values.flatMap { $0.audioTracks }.compactMap { $0.track as? RemoteAudioTrack }.first
+                    track?.add(audioRenderer: meter)
+                }
+                if tx.isPublishing { AudioManager.shared.mixer.capture(appAudio: buffer) }
+                try await Task.sleep(nanoseconds: 10_000_000)
+                peak = max(peak, meter.consume() ?? 0)
+            }
+            track?.remove(audioRenderer: meter)
+            XCTAssertTrue(tx.isPublishing)
+            XCTAssertNotNil(track)
+            XCTAssertGreaterThan(peak, 0)
+            print("SFU integration room=\(room) remote PCM peak=\(peak)")
+            let inspector = url.appendingPathComponent("api/dashboard/inspector/room")
+            var components = try XCTUnwrap(URLComponents(url: inspector, resolvingAgainstBaseURL: false))
+            components.queryItems = [URLQueryItem(name: "room_id", value: room)]
+            let (data, _) = try await URLSession.shared.data(from: XCTUnwrap(components.url))
+            let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            let detail = try XCTUnwrap(json["data"] as? [String: Any])
+            let users = try XCTUnwrap(detail["users"] as? [[String: Any]])
+            XCTAssertEqual(users.count, 2)
+            for user in users {
+                let samples = try XCTUnwrap(user["samples"] as? [[String: Any]])
+                let rateKey = (user["uid"] as? String) == "72001" ? "tx_bitrate_kbps" : "rx_bitrate_kbps"
+                XCTAssertTrue(samples.contains { ($0[rateKey] as? Double ?? 0) > 0 })
+            }
+            tx.setMicrophonePublishEnabled(false)
+            for _ in 0..<40 where tx.isPublishing { try await Task.sleep(nanoseconds: 100_000_000) }
+            XCTAssertFalse(tx.isPublishing)
+            tx.setMicrophonePublishEnabled(true)
+            for _ in 0..<40 where !tx.isPublishing { try await Task.sleep(nanoseconds: 100_000_000) }
+            XCTAssertTrue(tx.isPublishing)
+            _ = try await gateway.fetchJoinSession(uid: "72001", isOnMic: false, request: request)
+            for _ in 0..<50 where tx.canPublish || tx.isPublishing {
+                try await Task.sleep(nanoseconds: 100_000_000)
+            }
+            XCTAssertFalse(tx.canPublish)
+            XCTAssertFalse(tx.isPublishing)
+
+            // A new seat after a real revoke replaces the retired sender.
+            let retired = tx.room
+            _ = try await gateway.fetchJoinSession(uid: "72001", isOnMic: true, request: request)
+            tx.setMicrophonePublishEnabled(true)
+            for _ in 0..<80 where !tx.isPublishing { try await Task.sleep(nanoseconds: 100_000_000) }
+            XCTAssertTrue(tx.isPublishing)
+            XCTAssertFalse(tx.room === retired)
+            _ = try await gateway.fetchJoinSession(uid: "72001", isOnMic: false, request: request)
+            for _ in 0..<50 where tx.canPublish || tx.isPublishing {
+                try await Task.sleep(nanoseconds: 100_000_000)
+            }
+            XCTAssertFalse(tx.canPublish)
+            XCTAssertFalse(tx.isPublishing)
+
+            // An out-of-date local seat must not grant itself permission during recovery.
+            let oldRoom = tx.room
+            var denied = false
+            tx.onMicrophoneFailure = { _ in denied = true }
+            tx.setMicrophonePublishEnabled(true)
+            for _ in 0..<120 where !denied { try await Task.sleep(nanoseconds: 100_000_000) }
+            XCTAssertTrue(denied)
+            XCTAssertFalse(tx.room === oldRoom)
+            XCTAssertEqual(tx.room?.connectionState, .connected)
+            XCTAssertFalse(tx.canPublish)
+            XCTAssertFalse(tx.isPublishing)
+        } catch {
+            await tx.disconnect()
+            await rx.disconnect()
+            throw error
+        }
+        await tx.disconnect()
+        await rx.disconnect()
+    }
+    #endif
+}

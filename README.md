@@ -4,9 +4,11 @@
 
 | 平台 | 版本与安装方式 | 当前能力 |
 | --- | --- | --- |
-| iOS 15+ | CatRTCKit 1.0.0 · CocoaPods / SwiftPM | 语聊房真实收发、媒体音、上下麦、远端订阅、水晶球 |
+| iOS 15+ | CatRTCKit 1.0.1 · CocoaPods / SwiftPM | 语聊房真实收发、媒体音、上下麦、远端订阅、水晶球 |
 | Android 8+ | [Maven / AAR](https://github.com/qssisok/catrtc-android-sdk) 1.0.0-alpha.1 | 网关、音频设备、Oboe 和本地混音预览 |
 | Windows x64 | [NuGet](https://github.com/qssisok/catrtc-windows-sdk) 1.0.0-alpha.1 | .NET 8、网关、设备枚举、PCM 缓冲与混音预览 |
+
+[在线开发者指南](https://qssisok.github.io/CatRTCKit/) · [iOS 发行版](https://github.com/qssisok/CatRTCKit/releases/tag/1.0.1) · [Android 发行版](https://github.com/qssisok/catrtc-android-sdk/releases/tag/v1.0.0-alpha.1) · [Windows 发行版](https://github.com/qssisok/catrtc-windows-sdk/releases/tag/v1.0.0-alpha.1)
 
 **本版本可在两台 iPhone 上验证同房通话。** Android 默认使用本地回环，Windows 原生层尚未连接远端媒体。两端允许做安装、网关与本地音频联调，暂不支持跨端语音通话。
 
@@ -28,13 +30,13 @@ platform :ios, '15.0'
 
 target 'YourApp' do
   use_frameworks!
-  pod 'CatRTCKit', '1.0.0'
+  pod 'CatRTCKit', '1.0.1'
 end
 ~~~
 
 运行 `pod install --repo-update`，在 Xcode 打开生成的 xcworkspace。首次安装会从 LiveKit 官方发行页下载三个预编译依赖。已集成其他 LiveKit 或 WebRTC 二进制时，先检查是否存在重复框架。
 
-使用 SwiftPM 时，在 Xcode 的 Add Package Dependencies 中添加 `https://github.com/qssisok/CatRTCKit.git`，选择 Exact Version 1.0.0 和产品 CatRTCKit。一个应用目标只选一种安装方式。
+使用 SwiftPM 时，在 Xcode 的 Add Package Dependencies 中添加 `https://github.com/qssisok/CatRTCKit.git`，选择 Exact Version 1.0.1 和产品 CatRTCKit。一个应用目标只选一种安装方式。
 
 在 Info.plist 添加 `NSMicrophoneUsageDescription`，说明用户开麦后将向同房成员发送声音。局域网开发联调按需配置 `NSLocalNetworkUsageDescription`。发布环境使用 HTTPS 和 WSS。
 
@@ -77,9 +79,22 @@ final class RoomAudio {
         }
     }
 
-    // 发起麦位查询前保存此值，响应回到主线程后再应用。
+    // 发起心跳或麦位查询前分别保存此值，响应回到主线程后再应用。
     func requestStamp() -> (UUID, TimeInterval) {
         (generation, ProcessInfo.processInfo.systemUptime)
+    }
+
+    // 仅在业务心跳成功后调用。返回 true 时应立即重新拉取完整麦位。
+    func heartbeatConfirmed(stamp: (UUID, TimeInterval)) -> Bool {
+        guard let c = room, stamp.0 == generation else { return false }
+        return engine.confirmRoomHeartbeat(roomId: c.roomId, uid: c.uid,
+            sessionId: generation, requestedAt: stamp.1)
+    }
+
+    func checkLease() {
+        guard let c = room else { return }
+        if engine.checkAndExpireRoomPublishing(roomId: c.roomId, uid: c.uid,
+            sessionId: generation) { mute() }
     }
 
     func seatSnapshot(onSeat: Bool, stamp: (UUID, TimeInterval)) {
@@ -135,9 +150,9 @@ final class RoomAudio {
 
 | 时机 | 调用与预期 |
 | --- | --- |
-| 房间心跳成功 | 调用 confirmRoomHeartbeat，传入 roomId、uid、当前 generation 和心跳请求前的系统单调时间。返回 true 时立即拉取新麦位快照。 |
+| 房间心跳成功 | 将心跳请求前的 requestStamp() 传给 heartbeatConfirmed(stamp:)。返回 true 时立即拉取新麦位快照。 |
 | 麦位变化或轮询 | 使用最新服务端快照调用 confirmRoomMicList。增量消息使用 isSnapshot=false，不能替代过期恢复所需的快照。 |
-| 定时检查 | 调用 checkAndExpireRoomPublishing。任一确认超过 60 秒时停发并更新 UI。建议心跳间隔 15 秒，麦位快照间隔 30 秒。恢复后等待用户重新开麦。 |
+| 定时检查 | 周期调用 checkLease()。任一确认超过 60 秒时停发并更新 UI。建议心跳间隔 15 秒，麦位快照间隔 30 秒。恢复后等待用户重新开麦。 |
 | Token 即将过期 | 在 catRtcTokenPrivilegeWillExpire 中请求新票据。核对房间、账号、引擎和会话代次后调用 refreshAuthInfo(token:)。更换服务商、房间或加密上下文时重新进房。 |
 | 重新上麦 | 已发布的连接被收回授权后，再开麦会重新查询当前授权并重建媒体连接。普通闭麦再打开沿用连接。 |
 | 远端静音 | setMuteAllRemoteAudioStreams(true) 只影响本机接收播放。解除时传 false。 |
@@ -145,7 +160,7 @@ final class RoomAudio {
 
 ## 05 · Android 接入
 
-使用 JDK 17。支持 arm64-v8a 和 armeabi-v7a。从 [Android 发行页](https://github.com/qssisok/catrtc-android-sdk/releases/tag/v1.0.0-alpha.1) 下载 catrtc-maven.zip，按 SHA256SUMS 校验后解压至项目根目录下的 catrtc-maven。目录内包含 com 文件夹。保留 Google Maven 与 Maven Central。
+使用 JDK 17。支持 arm64-v8a 和 armeabi-v7a。加入 CatRTC 公开 Maven 源即可按版本安装，无需登录。
 
 ~~~kotlin
 // settings.gradle.kts
@@ -153,7 +168,10 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        maven { url = uri(rootDir.resolve("catrtc-maven")) }
+        maven {
+            url = uri("https://qssisok.github.io/CatRTCKit/maven")
+            content { includeGroup("com.keke.catrtc") }
+        }
     }
 }
 
@@ -163,15 +181,21 @@ dependencies {
 }
 ~~~
 
+需要本地源时，从 [Android 发行页](https://github.com/qssisok/catrtc-android-sdk/releases/tag/v1.0.0-alpha.1) 下载 `catrtc-maven.zip`，按 SHA256SUMS 校验并解压至项目根目录的 catrtc-maven 文件夹。将上面的 URL 表达式替换为 `uri(rootDir.resolve("catrtc-maven"))`。第三方依赖仍从 Google Maven 和 Maven Central 获取。
+
 本地采集前动态申请 RECORD_AUDIO，Android 12 及以上使用蓝牙时申请 BLUETOOTH_CONNECT。网关请求放在后台线程。可先按 [Android 示例](https://github.com/qssisok/catrtc-android-sdk#readme) 验证会话。使用 CatRtcEngineImpl 时在离开页面前调用 leaveChannel。回环成功仅说明本地流程可用。
 
 ## 06 · Windows 接入
 
-面向 .NET 8、Windows x64，目标框架 net8.0-windows10.0.20348.0。从 [Windows 发行页](https://github.com/qssisok/catrtc-windows-sdk/releases/tag/v1.0.0-alpha.1) 下载并校验 nupkg，放入本地 NuGet 源。保留 nuget.org 以还原 NAudio。详见 [PowerShell 安装步骤](https://github.com/qssisok/catrtc-windows-sdk#readme)。
+面向 .NET 8、Windows x64，目标框架 net8.0-windows10.0.20348.0。在项目目录的 PowerShell 中执行。使用项目级 NuGet 配置，保留 nuget.org 以还原 NAudio。已配置 CatRTC 源时只需执行最后一行。
 
 ~~~powershell
+if (!(Test-Path .\nuget.config)) { dotnet new nugetconfig }
+dotnet nuget add source https://qssisok.github.io/CatRTCKit/nuget/index.json --name CatRTC --configfile .\nuget.config
 dotnet add package Keke.CatRTC.Net --version 1.0.0-alpha.1
 ~~~
+
+也可以从 [Windows 发行页](https://github.com/qssisok/catrtc-windows-sdk/releases/tag/v1.0.0-alpha.1) 下载并校验 nupkg，再按 [PowerShell 安装步骤](https://github.com/qssisok/catrtc-windows-sdk#readme) 添加本地源。
 
 ~~~csharp
 using Keke.CatRTC.Net;
@@ -218,7 +242,7 @@ foreach (var input in rtc.EnumerateInputDevices())
 
 ## 09 · 版本与支持
 
-iOS 1.0.0 使用官方预编译 LiveKit 2.21.0。Android 和 Windows 1.0.0-alpha.1 仅适用于开发联调。升级时先在测试房运行完整的双设备验收。回退时将依赖和锁文件一起恢复到已验证版本。
+[iOS 1.0.1](https://github.com/qssisok/CatRTCKit/releases/tag/1.0.1) 补齐 SwiftPM 测试目录，音频实现与 1.0.0 一致。使用官方预编译 LiveKit 2.21.0。Android 和 Windows 1.0.0-alpha.1 仅适用于开发联调。升级时先在测试房运行完整的双设备验收。回退时将依赖和锁文件一起恢复到已验证版本。
 
 [反馈 iOS 问题](https://github.com/qssisok/CatRTCKit/issues) · [Android](https://github.com/qssisok/catrtc-android-sdk/issues) · [Windows](https://github.com/qssisok/catrtc-windows-sdk/issues)
 

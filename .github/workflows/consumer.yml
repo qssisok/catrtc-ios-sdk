@@ -42,3 +42,32 @@ jobs:
           cd "$RUNNER_TEMP/RoomDemo"
           pod install
           xcodebuild -workspace RoomDemo.xcworkspace -scheme RoomDemo -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+  swiftpm:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate manifest and packaged tests
+        run: |
+          swift package describe
+          swift test
+      - name: Build a SwiftPM client against the public tag
+        run: |
+          mkdir -p "$RUNNER_TEMP/Client/Sources/Client"
+          cd "$RUNNER_TEMP/Client"
+          cat > Package.swift <<'SWIFT'
+          // swift-tools-version: 6.2
+          import PackageDescription
+          let package = Package(
+              name: "Client",
+              platforms: [.iOS(.v15), .macOS(.v13)],
+              dependencies: [.package(url: "https://github.com/qssisok/CatRTCKit.git", exact: "1.0.1")],
+              targets: [.executableTarget(name: "Client", dependencies: [
+                  .product(name: "CatRTCKit", package: "CatRTCKit")
+              ])]
+          )
+          SWIFT
+          printf 'import CatRTCKit\nprint(CatRTCProvider.catrtc)\n' > Sources/Client/main.swift
+          swift build
