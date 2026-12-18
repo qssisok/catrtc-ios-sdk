@@ -5,12 +5,12 @@
 | 平台 | 版本与安装方式 | 当前能力 |
 | --- | --- | --- |
 | iOS 15+ | CatRTCKit 1.0.1 · CocoaPods / SwiftPM | 语聊房真实收发、媒体音、上下麦、远端订阅、水晶球 |
-| Android 8+ | [Maven / AAR](https://github.com/qssisok/catrtc-android-sdk) 1.0.0 | 与 iOS 同房双向语音、媒体音、上下麦、远端订阅、水晶球 |
-| Windows x64 | [NuGet](https://github.com/qssisok/catrtc-windows-sdk) 1.0.0-alpha.1 | .NET 8、网关、设备枚举、PCM 缓冲与混音预览 |
+| Android 8+ | [Maven / AAR](https://github.com/qssisok/catrtc-android-sdk) 1.0.0 | 与 iOS、Windows 同房双向语音、媒体音、上下麦、远端订阅、水晶球 |
+| Windows x64 | [NuGet](https://github.com/qssisok/catrtc-windows-sdk) 1.0.0 | .NET 8、WASAPI 共享媒体音、加密收发、麦位与静音控制、水晶球 |
 
-[在线开发者指南](https://qssisok.github.io/CatRTCKit/) · [iOS 发行版](https://github.com/qssisok/CatRTCKit/releases/tag/1.0.1) · [Android 发行版](https://github.com/qssisok/catrtc-android-sdk/releases/tag/v1.0.0) · [Windows 发行版](https://github.com/qssisok/catrtc-windows-sdk/releases/tag/v1.0.0-alpha.1)
+[在线开发者指南](https://qssisok.github.io/CatRTCKit/) · [iOS 发行版](https://github.com/qssisok/CatRTCKit/releases/tag/1.0.1) · [Android 发行版](https://github.com/qssisok/catrtc-android-sdk/releases/tag/v1.0.0) · [Windows 发行版](https://github.com/qssisok/catrtc-windows-sdk/releases/tag/v1.0.0)
 
-**Android 和 iOS 可在同一语聊房双向通话。** 第 05 节列出接入步骤和本次跨端验证范围。Windows 暂限本地联调。
+**三端可进入同一语聊房。** iOS、Android 和 Windows 的安装与示例见第 02、05、06 节。第 08 节说明如何按方向核对通话与监控，以及本次验证的设备范围。
 
 ## 01 · 接入前准备
 
@@ -258,24 +258,71 @@ class RoomAudio(
 
 ## 06 · Windows 接入
 
-面向 .NET 8、Windows x64，目标框架 net8.0-windows10.0.20348.0。在项目目录的 PowerShell 中执行。使用项目级 NuGet 配置，保留 nuget.org 以还原 NAudio。已配置 CatRTC 源时只需执行最后一行。
+面向 .NET 8、Windows x64，目标框架 net8.0-windows10.0.20348.0。在项目目录的 PowerShell 中执行。使用项目级 NuGet 配置，保留 nuget.org 以还原 Livekit.Rtc.Dotnet 和 NAudio。已配置 CatRTC 源时只需执行最后一行。
 
 ~~~powershell
 if (!(Test-Path .\nuget.config)) { dotnet new nugetconfig }
 dotnet nuget add source https://qssisok.github.io/CatRTCKit/nuget/index.json --name CatRTC --configfile .\nuget.config
-dotnet add package Keke.CatRTC.Net --version 1.0.0-alpha.1
+dotnet add package Keke.CatRTC.Net --version 1.0.0
 ~~~
 
-也可以从 [Windows 发行页](https://github.com/qssisok/catrtc-windows-sdk/releases/tag/v1.0.0-alpha.1) 下载并校验 nupkg，再按 [PowerShell 安装步骤](https://github.com/qssisok/catrtc-windows-sdk#readme) 添加本地源。
+也可从 [Windows 发行页](https://github.com/qssisok/catrtc-windows-sdk/releases/tag/v1.0.0) 下载 nupkg，用 SHA256SUMS 校验后加入本地源。部署时保留 dotnet publish -c Release -r win-x64 的完整输出，包含 livekit_ffi.dll。桌面应用需有麦克风权限。
+
+以网关 HTTPS 根地址、UID 和房间 ID 为控制台参数。生产环境由业务服务端验证登录态和麦位，按需给 CatGatewayClient 传入配置了业务鉴权的 HttpClient。业务授予发布权限后，依次输入 seat、open。测试过程中可用 mute、open、down 和 quit 控制状态。
 
 ~~~csharp
+using System;
 using Keke.CatRTC.Net;
-await using var rtc = new CatRtcEngine();
-foreach (var input in rtc.EnumerateInputDevices())
-    Console.WriteLine(input.FriendlyName);
+using Keke.CatRTC.Net.Protocol;
+
+if (args.Length != 3) throw new ArgumentException("需要网关地址、UID 和房间 ID");
+using var gateway = new CatGatewayClient(new Uri(args[0]));
+await using var rtc = new CatRtcEngine(gateway);
+
+rtc.OnConnectionFatalError += (code, reason) =>
+    Console.Error.WriteLine($"RTC {code} {reason}");
+rtc.OnTelemetryError += kind => Console.Error.WriteLine($"遥测异常 {kind}");
+rtc.OnMediaSample += s => Console.WriteLine(
+    $"{s.Role} muted={s.Muted} mode={s.AudioMode} tx={s.TxKbps:F1} rx={s.RxKbps:F1} kbps");
+
+var config = await gateway.FetchJoinConfigAsync(args[1], args[2]);
+if (config.Provider != "catrtc")
+    throw new InvalidOperationException("请按业务返回的服务商路由");
+int result = await rtc.JoinRoomAudioAsync(config);
+if (result != CatErrorCode.Ok)
+    throw new InvalidOperationException($"进房失败 {result}");
+
+try
+{
+    Console.WriteLine("业务授权后输入 seat 上麦，open 开麦，mute 闭麦，down 下麦，quit 退房");
+    while (Console.ReadLine() is string command && command != "quit")
+    {
+        bool ok = command switch
+        {
+            "seat" => await rtc.SetRoleTypeAsync(CatRole.Broadcaster),
+            "open" => await rtc.SetMicrophoneMutedAsync(false),
+            "mute" => await rtc.SetMicrophoneMutedAsync(true),
+            "down" => await rtc.SetRoleTypeAsync(CatRole.Audience),
+            _ => false
+        };
+        Console.WriteLine(ok ? "操作完成" : "操作失败，请检查麦位授权和设备");
+    }
+}
+finally
+{
+    await rtc.LeaveChannelAsync();
+}
 ~~~
 
-检查随包提供的 runtimes/win-x64/native/catrtc_ffi.dll。原生缓冲区与本地设备可单独验证，尚未实现远程音频收发。
+| 阶段 | 集成要点 |
+| --- | --- |
+| 进房 | 听众仅播放。需要选择设备时，在进房前设置共享模式输入与输出 ID，切换设备时先退房。 |
+| 上麦与开麦 | SetRoleTypeAsync 切换本地角色。SetMicrophoneMutedAsync(false) 等待实际发布权限和第一帧采集。返回 true 后才标记为已开麦。 |
+| 闭麦与下麦 | 闭麦停采集、保留麦位。下麦停止发布，继续收听。宿主还应释放业务麦位，重新上麦须再次获权。 |
+| 续期和切房 | OnTokenPrivilegeWillExpire 触发后为同一房间和 UID 换取新 Token，调用 RefreshAuthInfo 更新遥测凭据和到期提醒。信令续期由 LiveKit 管理。切房前等待退房完成。 |
+| 回调 | OnMediaSample 返回本地统计，OnRemoteAudioSample 按 UID 给出远端解码帧和电平。OnTelemetryError 表示上报或统计异常。更新界面时切回 UI 线程。 |
+
+房间默认使用 WASAPI 共享模式和 Multimedia 端点。在线麦克风及混音采用 48 kHz 单声道，实际设备格式单独记录。Windows SDK 未开启 AEC，建议用耳机。ASIO、独占模式、进程内录、伴奏和音效暂未接入在线发布轨道。[Windows API 与迁移说明](https://github.com/qssisok/catrtc-windows-sdk#readme)
 
 ## 07 · iOS 事件与错误处理
 
@@ -313,9 +360,15 @@ Android 使用系统媒体音量。用 adb shell dumpsys audio 核对当前应�
 
 iOS 语聊房外放开麦时核对系统实际模式 Default、类别 PlayAndRecord、当前采样率和输入输出设备。纯收听时可能使用 Playback。本次 iPhone 开麦时系统采样率为 48 kHz，远端混音回调为 32 kHz，分别按实际值记录。检查媒体音量、AEC 和麦克风权限，不能仅凭 music_stereo 档位判断物理声道。单向无声时先比较发送端上行和接收端下行，再核对密钥、订阅、静音与本机播放路由。
 
+Windows 在有真实输出设备时核对 WASAPI_SHARED_MULTIMEDIA、输出端点和系统媒体音量。开麦后检查输入与采样率。按 UID 查看远端解码电平，再查看本地混音输出帧和电平。设备无法提供的字段应为空。网关需要校验遥测凭证与房间、UID 的对应关系。
+
+三端验收时让每端轮流单独发声，另外两端都应收到该 UID 的解码音频。然后三端同时开麦，每端依次闭麦、开麦、下麦、重新上麦。用同一时间段的上行、对端下行和逐轨声音交叉检查。多人同时说话时，下行包含多路流。
+
+**本次验证范围**　Windows x64 云端运行双客户端加密媒体测试，以两种频率的测试音检查实际混音输出。三端同房测试在 Mac 上载入同一 Windows NuGet 包的 .NET 媒体核心，使用测试音频输入输出，另两端为 Android 模拟器和 iPhone 真机。未实测 Windows 物理声卡、系统音量键和外放回声。部署前请在目标设备复核。
+
 ## 09 · 版本与支持
 
-[iOS 1.0.1](https://github.com/qssisok/CatRTCKit/releases/tag/1.0.1) 补齐 SwiftPM 测试目录，音频实现与 1.0.0 一致。使用官方预编译 LiveKit 2.21.0。Android 1.0.0 默认使用在线房间，升级自预览版时传入 Android 应用上下文和网关，移除回环注入。Windows 1.0.0-alpha.1 仅适用于开发联调。升级时先在测试房运行完整的双设备验收。回退时将依赖和锁文件一起恢复到已验证版本。
+[iOS 1.0.1](https://github.com/qssisok/CatRTCKit/releases/tag/1.0.1) 补齐 SwiftPM 测试目录，音频实现与 1.0.0 一致。使用官方预编译 LiveKit 2.21.0。Android 1.0.0 默认使用在线房间，升级自预览版时传入 Android 应用上下文和网关，移除回环注入。Windows 1.0.0 接入在线房间。升级自 alpha 时重新编译，去掉旧版 catrtc_ffi.dll 的复制步骤，核对业务授权、开麦结果和遥测。升级时先在测试房运行完整的多端验收。回退时将依赖和锁文件一起恢复到已验证版本。
 
 [反馈 iOS 问题](https://github.com/qssisok/CatRTCKit/issues) · [Android](https://github.com/qssisok/catrtc-android-sdk/issues) · [Windows](https://github.com/qssisok/catrtc-windows-sdk/issues)
 
