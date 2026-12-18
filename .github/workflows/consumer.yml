@@ -71,7 +71,7 @@ jobs:
           let package = Package(
               name: "Client",
               platforms: [.iOS(.v15), .macOS(.v13)],
-              dependencies: [.package(url: "https://github.com/qssisok/catrtc-ios-sdk.git", exact: "1.0.2")],
+              dependencies: [.package(url: "https://github.com/qssisok/catrtc-ios-sdk.git", exact: "1.1.0")],
               targets: [.executableTarget(name: "Client", dependencies: [
                   .product(name: "CatRTCKit", package: "catrtc-ios-sdk")
               ])]

@@ -16,7 +16,7 @@ public struct CatGatewayTokenRequest: Codable, Sendable {
         roomId: String,
         scene: String = "party_voice",
         platform: String = "ios",
-        sdkVersion: String = "1.0.2",
+        sdkVersion: String = "1.1.0",
         deviceModel: String = "iPhone",
         osVersion: String = "18.0",
         preferSoundCard: Bool = false
@@ -46,8 +46,10 @@ public struct CatGatewayFallbackRequest: Codable, Sendable {
     public let errorCode: Int
     public let detail: String
     public let rttMs: Int
+    public let routeVersion: Int64?
 
-    public init(roomId: String, errorCode: Int, detail: String, rttMs: Int = -1) {
+    public init(roomId: String, errorCode: Int, detail: String, rttMs: Int = -1, routeVersion: Int64? = nil) {
+        self.routeVersion = routeVersion
         self.roomId = roomId
         self.errorCode = errorCode
         self.detail = detail
@@ -58,6 +60,7 @@ public struct CatGatewayFallbackRequest: Codable, Sendable {
         case roomId = "room_id"
         case errorCode = "error_code"
         case detail
+        case routeVersion = "route_version"
         case rttMs = "rtt_ms"
     }
 }
@@ -86,6 +89,8 @@ public struct CatGatewayTelemetryRequest: Codable, Sendable {
     public let deviceModel: String
     public let osVersion: String
     public let networkType: String
+    public internal(set) var remoteAudio: [CatRemoteAudioSample]?
+    public internal(set) var captureLevel: Int?
 
     public init(
         roomId: String,
@@ -158,6 +163,8 @@ public struct CatGatewayTelemetryRequest: Codable, Sendable {
         case deviceModel = "device_model"
         case osVersion = "os_version"
         case networkType = "network_type"
+        case remoteAudio = "remote_audio"
+        case captureLevel = "capture_level"
     }
 }
 
@@ -185,6 +192,7 @@ private struct GatewayTokenDataDTO: Decodable {
     }
 
     let provider: CatRTCProvider
+    let route_version: Int64?
     let room_id: String
     let uid: String
     let token: String
@@ -206,13 +214,14 @@ private struct GatewayTokenDataDTO: Decodable {
             audioProfile: catrtc_config?.audio_profile ?? .musicStereo,
             encryptionKey: encryption.enabled ? encryption.key : nil,
             encryptionSalt: encryption.enabled ? encryption.salt : nil,
-            device3APolicy: device_3a_policy
+            device3APolicy: device_3a_policy, routeVersion: route_version
         )
     }
 }
 
 private struct GatewayFallbackDataDTO: Decodable {
     let fallback_triggered: Bool
+    let route_version: Int64?
     let provider: CatRTCProvider
     let reason: String
     let session: GatewayTokenDataDTO?
@@ -220,16 +229,53 @@ private struct GatewayFallbackDataDTO: Decodable {
 
 public struct CatFallbackDecision: Sendable {
     public let triggered: Bool
+    public let routeVersion: Int64?
     public let provider: CatRTCProvider
     public let reason: String
     public let newSession: CatRTCSessionConfig?
 }
 
+public struct CatRoomRoute: Decodable, Sendable {
+    public let roomId: String
+    public let provider: CatRTCProvider
+    public let routeVersion: Int64
+    enum CodingKeys: String, CodingKey {
+        case roomId = "room_id", provider, routeVersion = "route_version"
+    }
+}
+
 public final class CatGatewayClient {
+    public typealias TicketProvider = (_ uid: String, _ roomId: String) async throws -> String
+    private let businessTicketProvider: TicketProvider?
+
+    private func authorize(_ req: inout URLRequest, uid: String, room: String) async throws {
+        guard let provide = businessTicketProvider else { return }
+        guard req.url?.scheme?.lowercased() == "https" else { throw URLError(.secureConnectionFailed) }
+        let ticket = try await provide(uid, room)
+        guard !ticket.isEmpty, !ticket.contains(where: { $0.isWhitespace }) else { throw URLError(.userAuthenticationRequired) }
+        req.setValue("Bearer \(ticket)", forHTTPHeaderField: "Authorization")
+    }
+
+    public func fetchRoute(uid: String, roomId: String) async throws -> CatRoomRoute {
+        guard var url = URLComponents(url: baseURL.appendingPathComponent("v2/rtc/route"), resolvingAgainstBaseURL: false) else {
+            throw URLError(.badURL)
+        }
+        url.queryItems = [URLQueryItem(name: "room_id", value: roomId)]
+        guard let endpoint = url.url else { throw URLError(.badURL) }
+        var req = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 3.5)
+        req.setValue(uid, forHTTPHeaderField: "X-Keke-UID")
+        try await authorize(&req, uid: uid, room: roomId)
+        let (data, _) = try await urlSession.data(for: req)
+        let env = try JSONDecoder().decode(GatewayEnvelope<CatRoomRoute>.self, from: data)
+        guard env.code == 0, let route = env.data, route.roomId == roomId else { throw URLError(.badServerResponse) }
+        return route
+    }
+
     private let baseURL: URL
     private let urlSession: URLSession
 
-    public init(baseURL: URL, urlSession: URLSession = .shared) {
+    public init(baseURL: URL, urlSession: URLSession = .shared, businessTicketProvider: TicketProvider? = nil) {
+        self.businessTicketProvider = businessTicketProvider
         self.baseURL = baseURL
         self.urlSession = urlSession
     }
@@ -251,6 +297,7 @@ public final class CatGatewayClient {
         if let isOnMic {
             req.setValue(isOnMic ? "true" : "false", forHTTPHeaderField: "X-Keke-On-Mic")
         }
+        try await authorize(&req, uid: uid, room: request.roomId)
         req.httpBody = try JSONEncoder().encode(request)
 
         let (data, _) = try await urlSession.data(for: req)
@@ -258,6 +305,7 @@ public final class CatGatewayClient {
         guard env.code == 0, let dto = env.data else {
             throw NSError(domain: "CatGatewayClient", code: env.code, userInfo: [NSLocalizedDescriptionKey: env.message])
         }
+        guard dto.room_id == request.roomId, dto.uid == uid else { throw URLError(.badServerResponse) }
         return dto.toSessionConfig()
     }
 
@@ -273,6 +321,7 @@ public final class CatGatewayClient {
         if isHost {
             req.setValue("true", forHTTPHeaderField: "X-Keke-Is-Host")
         }
+        try await authorize(&req, uid: uid, room: request.roomId)
         req.httpBody = try JSONEncoder().encode(request)
 
         let (data, _) = try await urlSession.data(for: req)
@@ -281,7 +330,7 @@ public final class CatGatewayClient {
             throw NSError(domain: "CatGatewayClient", code: env.code, userInfo: [NSLocalizedDescriptionKey: env.message])
         }
         return CatFallbackDecision(
-            triggered: dto.fallback_triggered,
+            triggered: dto.fallback_triggered, routeVersion: dto.route_version,
             provider: dto.provider,
             reason: dto.reason,
             newSession: dto.session?.toSessionConfig()

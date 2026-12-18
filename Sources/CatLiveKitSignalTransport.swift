@@ -95,7 +95,9 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
     private(set) var room: Room?
     private var encrypted = false
     private var profile: CatAudioProfile = .voiceChat
-    private var remoteMuted = false
+    private var listening = CatListeningPreferences()
+    private let meters = CatRemoteMeters()
+    public var onRemoteAudioSample: ((CatRemoteAudioSample) -> Void)?
     private var micTask: Task<Void, Never>?
     private var micRequest = UUID()
     private var micWanted = false
@@ -174,6 +176,7 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
             }
             joined = true
             sessionIdentity = (name, uid)
+            meters.sync(next, preferences: listening)
             for p in next.remoteParticipants.values {
                 if let id = p.identity?.stringValue { eventSink?.signalDidObserveRemoteJoin(uid: id) }
             }
@@ -194,6 +197,7 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
         grantedForMicRequest = false
         joined = false
         room = nil
+        listening = CatListeningPreferences()
         stopTelemetry()
         await pending?.value
         await leaving?.disconnect()
@@ -216,13 +220,22 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
     }
 
     public func setRemoteMuted(_ muted: Bool) {
-        remoteMuted = muted
-        guard let room else { return }
-        for participant in room.remoteParticipants.values {
-            for publication in participant.audioTracks {
-                (publication.track as? RemoteAudioTrack)?.volume = muted ? 0 : 1
-            }
-        }
+        listening.muteAll = muted
+        if let room { meters.sync(room, preferences: listening, reapply: true) }
+    }
+
+    @discardableResult
+    public func setMuteRemoteAudioStream(uid: String, mute: Bool) -> Bool {
+        guard joined, let room, uid != sessionIdentity?.uid, listening.set(uid, mute: mute) else { return false }
+        meters.sync(room, preferences: listening, reapply: true)
+        return true
+    }
+
+    @discardableResult
+    public func setRemoteUserVolume(uid: String, volume: Int) -> Bool {
+        guard joined, let room, uid != sessionIdentity?.uid, listening.set(uid, volume: volume) else { return false }
+        meters.sync(room, preferences: listening, reapply: true)
+        return true
     }
 
     public func setMicrophonePublishEnabled(_ enabled: Bool) {
@@ -356,7 +369,7 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
             }
             profile = cfg.audioProfile
             token = cfg.token
-            setRemoteMuted(remoteMuted)
+            meters.sync(replacement, preferences: listening, reapply: true)
         } catch {
             guard room === replacement else { return }
             joined = false
@@ -386,9 +399,14 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
 
     private func report(_ event: String) {
         guard let room, room.connectionState == .connected, let activity = activity?(),
-              let snapshot = reporter?.sample(room: room, profile: profile, event: event,
+              var snapshot = reporter?.sample(room: room, profile: profile, event: event,
                                                broadcaster: activity.broadcaster, bgm: activity.bgm) else { return }
+        meters.sync(room, preferences: listening)
+        let tracks = meters.take(listening)
+        snapshot.captureLevel = snapshot.audioLevel
+        if !tracks.isEmpty { snapshot.remoteAudio = Array(tracks.prefix(64)) }
         enqueue(snapshot)
+        for track in tracks { onRemoteAudioSample?(track) }
         guard isVoiceRoom, profile != .voiceChat, !recovering, micWanted,
               grantedForMicRequest, canPublish, isPublishing, mayPublish?() != false else {
             uplinkWatch = CatUplinkWatch()
@@ -418,6 +436,7 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
     }
 
     private func stopTelemetry() {
+        meters.clear()
         telemetryTimer?.invalidate()
         telemetryTimer = nil
         if let reporter { AudioManager.shared.remove(localAudioRenderer: reporter.meter) }
@@ -448,8 +467,12 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
     }
 
     public func room(_ room: Room, participant: RemoteParticipant, didSubscribeTrack publication: RemoteTrackPublication) {
-        guard let audio = publication.track as? RemoteAudioTrack else { return }
-        deliver(room) { if $0.remoteMuted { audio.volume = 0 } }
+        guard publication.track is RemoteAudioTrack else { return }
+        deliver(room) { $0.meters.sync(room, preferences: $0.listening, reapply: true) }
+    }
+
+    public func roomDidReconnect(_ room: Room) {
+        deliver(room) { $0.meters.sync(room, preferences: $0.listening, reapply: true) }
     }
 
     public func room(_ room: Room, participant: Participant, trackPublication: TrackPublication, didUpdateIsMuted muted: Bool) {

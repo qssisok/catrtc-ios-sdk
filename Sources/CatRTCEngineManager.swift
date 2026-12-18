@@ -119,6 +119,8 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
     public private(set) var isAIEchoCancellationEnabled: Bool = false
 
     /// 当连续 2 次连接/重连失败且 `/v2/rtc/fallback` 返回新声网会话时自动回调路由器执行热切。
+    public var onRoomRouteChanged: ((CatRoomRoute) -> Void)?
+    private var routeCheck: Task<Void, Never>?
     public var onServerTriggeredAgoraFallback: ((CatRTCSessionConfig) -> Void)?
 
     private var connectionID = UUID()
@@ -235,6 +237,8 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
         connectionTask?.cancel()
         connectionTask = nil
         currentToken = ""
+        routeCheck?.cancel()
+        routeCheck = nil
         activeSessionConfig = nil
         frameCryptor = nil
         microphoneWanted = false
@@ -311,6 +315,21 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
         mixer.setMicMuted(effectiveMute)
         transport.setMicrophonePublishEnabled(!effectiveMute)
         return Int32(CatErrorCode.ok)
+    }
+
+    public var onRemoteAudioSample: ((CatRemoteAudioSample) -> Void)? {
+        get { (transport as? CatLiveKitTransport)?.onRemoteAudioSample }
+        set { (transport as? CatLiveKitTransport)?.onRemoteAudioSample = newValue }
+    }
+
+    @discardableResult
+    public func setMuteRemoteAudioStream(uid: String, mute: Bool) -> Bool {
+        (transport as? CatLiveKitTransport)?.setMuteRemoteAudioStream(uid: uid, mute: mute) ?? false
+    }
+
+    @discardableResult
+    public func setRemoteUserVolume(uid: String, volume: Int) -> Bool {
+        (transport as? CatLiveKitTransport)?.setRemoteUserVolume(uid: uid, volume: volume) ?? false
     }
 
     public func setMuteAllRemoteAudioStreams(_ mute: Bool) {
@@ -560,9 +579,13 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
         if failures >= 2, let gw = gatewayClient {
             if let decision = try? await gw.reportConnectionFallback(
                 uid: config.uid,
-                request: CatGatewayFallbackRequest(roomId: config.roomId, errorCode: code, detail: detail)
+                request: CatGatewayFallbackRequest(roomId: config.roomId, errorCode: code, detail: detail, routeVersion: config.routeVersion)
             ), decision.triggered, let newAgoraSession = decision.newSession {
                 await MainActor.run {
+                    guard self.activeSessionConfig == config, newAgoraSession.roomId == config.roomId,
+                          newAgoraSession.uid == config.uid, newAgoraSession.provider == .agora,
+                          config.routeVersion.map({ (decision.routeVersion ?? 0) > $0 &&
+                              newAgoraSession.routeVersion == decision.routeVersion }) ?? true else { return }
                     self.onServerTriggeredAgoraFallback?(newAgoraSession)
                 }
             }
@@ -588,6 +611,26 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
 
     private func startInspector() {
         guard let gatewayClient, let live = transport as? CatLiveKitTransport else { return }
+        routeCheck?.cancel()
+        if let session = activeSessionConfig, let version = session.routeVersion, version > 0, live.isVoiceRoom {
+            let generation = connectionID
+            routeCheck = Task { @MainActor [weak self] in
+                var latest = version
+                while !Task.isCancelled {
+                    do { try await Task.sleep(nanoseconds: 10_000_000_000) } catch { return }
+                    guard self?.connectionID == generation, self?.isConnected == true else { return }
+                    guard let result = try? await gatewayClient.fetchRoute(uid: session.uid, roomId: session.roomId),
+                          !Task.isCancelled, let self, self.connectionID == generation, self.isConnected,
+                          result.routeVersion > latest else { continue }
+                    latest = result.routeVersion
+                    if result.provider != session.provider {
+                        self.setMuteLocalAudioStream(true)
+                        self.onRoomRouteChanged?(result)
+                        return
+                    }
+                }
+            }
+        }
         live.startTelemetry(gateway: gatewayClient) { [weak self] in
             (self?.isRoomBroadcaster == true, self?.audioEngine.bgmDecoder.isActive == true)
         }
@@ -663,11 +706,13 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
     }
 }
 
-/// 双引擎透明代理路由器（对应 kb/05 第一节第 1 部分的 QYGRtcEngineRouter）：
-/// 根据服务端下发的 `provider` ("catrtc" | "agora") 自动路由调用，并支持收到 IM `CMD_RTC_SWITCH_PROVIDER` 时 < 1.5s 无感热切声网。
+/// 在主线程提交网关签发的会话。IM 只触发路由查询，不能代替网关授权。
 public final class CatRTCDualEngineRouter {
     private let catEngine: CatRTCEngineProtocol
     private let agoraEngine: CatRTCEngineProtocol
+    private var identity: (room: String, uid: String)?
+    private var version: Int64?
+    private var generation = UUID()
     public private(set) var activeProvider: CatRTCProvider = .catrtc
 
     public init(catEngine: CatRTCEngineProtocol, agoraEngine: CatRTCEngineProtocol) {
@@ -679,32 +724,55 @@ public final class CatRTCDualEngineRouter {
         activeProvider == .catrtc ? catEngine : agoraEngine
     }
 
-    public func joinRoom(with session: CatRTCSessionConfig, completion: @escaping (Int) -> Void) {
-        if activeProvider != session.provider {
-            let previousEngine = currentEngine
-            activeProvider = session.provider
-            previousEngine.leaveChannel { [weak self] in
-                self?.currentEngine.joinRoomAudio(config: session, completion: completion)
-            }
-            return
+    private func accept(_ session: CatRTCSessionConfig, switching: Bool) -> UUID? {
+        let sameRoom = identity?.room == session.roomId && identity?.uid == session.uid
+        guard !switching || sameRoom, session.routeVersion.map({ $0 > 0 }) ?? true else { return nil }
+        if sameRoom, let current = version {
+            guard let next = session.routeVersion,
+                  next > current || (!switching && next == current && session.provider == activeProvider)
+            else { return nil }
         }
-        currentEngine.joinRoomAudio(config: session, completion: completion)
+        identity = (session.roomId, session.uid)
+        version = session.routeVersion
+        generation = UUID()
+        return generation
     }
 
-    /// 收到 IM 广播 `CMD_RTC_SWITCH_PROVIDER` 或 `/v2/rtc/fallback` 返回新 Agora 会话时一键热切引擎（公屏/礼物/麦位 UI 不断）。
+    public func joinRoom(with session: CatRTCSessionConfig, completion: @escaping (Int) -> Void) {
+        guard let id = accept(session, switching: false) else {
+            return completion(CatErrorCode.routeSuperseded)
+        }
+        let previous = currentEngine
+        let switching = activeProvider != session.provider
+        activeProvider = session.provider
+        let join = { [weak self] in
+            guard let self, self.generation == id else { return completion(CatErrorCode.routeSuperseded) }
+            self.currentEngine.joinRoomAudio(config: session) { [weak self] code in
+                completion(self?.generation == id ? code : CatErrorCode.routeSuperseded)
+            }
+        }
+        if switching { previous.leaveChannel(completion: join) } else { join() }
+    }
+
+    /// 仅接受同房同用户的新版本。旧网关未返回版本时兼容原切换行为。
     public func hotSwitchProvider(to newSession: CatRTCSessionConfig, currentRole: CatRoleType, isMicMuted: Bool, completion: ((Int) -> Void)? = nil) {
+        guard let id = accept(newSession, switching: true) else {
+            completion?(CatErrorCode.routeSuperseded)
+            return
+        }
         let oldEngine = currentEngine
         activeProvider = newSession.provider
         let nextEngine = currentEngine
 
-        oldEngine.leaveChannel {
-            nextEngine.joinRoomAudio(config: newSession) { code in
+        oldEngine.leaveChannel { [weak self] in
+            guard self?.generation == id else { completion?(CatErrorCode.routeSuperseded); return }
+            nextEngine.joinRoomAudio(config: newSession) { [weak self] code in
+                guard self?.generation == id else { completion?(CatErrorCode.routeSuperseded); return }
                 if code == CatErrorCode.ok && currentRole == .broadcaster {
-                    nextEngine.setRoleType(.broadcaster) { ok in
-                        if ok {
-                            nextEngine.setMuteLocalAudioStream(isMicMuted)
-                        }
-                        completion?(code)
+                    nextEngine.setRoleType(.broadcaster) { [weak self] ok in
+                        guard self?.generation == id else { completion?(CatErrorCode.routeSuperseded); return }
+                        if ok { nextEngine.setMuteLocalAudioStream(isMicMuted) }
+                        completion?(ok ? code : CatErrorCode.publishUnauthorized)
                     }
                 } else {
                     completion?(code)

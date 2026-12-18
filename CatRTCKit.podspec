@@ -1,6 +1,6 @@
 Pod::Spec.new do |s|
   s.name = 'CatRTCKit'
-  s.version = '1.0.2'
+  s.version = "1.1.0"
   s.summary = 'CatRTC voice rooms, media-mode audio and WebRTC statistics for iOS.'
   s.homepage = 'https://github.com/qssisok/catrtc-ios-sdk'
   s.license = { :type => 'MIT', :file => 'LICENSE' }

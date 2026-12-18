@@ -42,6 +42,7 @@ public enum CatErrorCode {
     public static let wsSignalTimeout = 2001
     public static let iceMediaFailed = 2002
     public static let tokenExpired = 2003
+    public static let routeSuperseded = 2004
 }
 
 public struct CatDevice3APolicy: Codable, Equatable, Sendable {
@@ -74,6 +75,7 @@ public struct CatRTCSessionConfig: Codable, Equatable, Sendable {
     public let encryptionKey: String?
     public let encryptionSalt: String?
     public let device3APolicy: CatDevice3APolicy
+    public let routeVersion: Int64?
 
     public init(
         provider: CatRTCProvider,
@@ -86,7 +88,8 @@ public struct CatRTCSessionConfig: Codable, Equatable, Sendable {
         audioProfile: CatAudioProfile = .musicStereo,
         encryptionKey: String? = nil,
         encryptionSalt: String? = nil,
-        device3APolicy: CatDevice3APolicy = CatDevice3APolicy()
+        device3APolicy: CatDevice3APolicy = CatDevice3APolicy(),
+        routeVersion: Int64? = nil
     ) {
         self.provider = provider
         self.roomId = roomId
@@ -99,6 +102,7 @@ public struct CatRTCSessionConfig: Codable, Equatable, Sendable {
         self.encryptionKey = encryptionKey
         self.encryptionSalt = encryptionSalt
         self.device3APolicy = device3APolicy
+        self.routeVersion = routeVersion
     }
 }
 
@@ -126,6 +130,8 @@ public protocol CatRTCEngineProtocol: AnyObject {
     func setMuteLocalAudioStream(_ mute: Bool)
     @discardableResult func setMuteLocalMicIgnoreMusic(_ mute: Bool) -> Int32
     func setMuteAllRemoteAudioStreams(_ mute: Bool)
+    @discardableResult func setMuteRemoteAudioStream(uid: String, mute: Bool) -> Bool
+    @discardableResult func setRemoteUserVolume(uid: String, volume: Int) -> Bool
     func changeSpeaker(isSpeaker: Bool)
 
     // MARK: - 双轨分离伴奏混音 (BGM 绕过 3A 直混)
@@ -144,4 +150,9 @@ public protocol CatRTCEngineProtocol: AnyObject {
     @discardableResult func playEffect(key: String, filePath: String, loops: Int, volume: Int) -> Bool
     func setEffectVolume(key: String, volume: Int)
     func stopEffect(key: String)
+}
+
+public extension CatRTCEngineProtocol {
+    @discardableResult func setMuteRemoteAudioStream(uid: String, mute: Bool) -> Bool { false }
+    @discardableResult func setRemoteUserVolume(uid: String, volume: Int) -> Bool { false }
 }

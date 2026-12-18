@@ -145,6 +145,32 @@ final class CatRTCKitTests: XCTestCase {
         wait(for: [exp], timeout: 1.5)
     }
 
+    func testRouterRejectsForeignAndReplayedSwitches() {
+        let router = CatRTCDualEngineRouter(
+            catEngine: CatRTCEngineManager(transport: CatLoopbackTransportDriver()),
+            agoraEngine: CatRTCEngineManager(transport: CatLoopbackTransportDriver()))
+        let done = expectation(description: "only a new route for this room can switch")
+        func session(_ room: String, _ uid: String, _ version: Int64?, _ provider: CatRTCProvider = .agora) -> CatRTCSessionConfig {
+            .init(provider: provider, roomId: room, uid: uid, token: "test", wsUrl: "wss://rtc.example.invalid", routeVersion: version)
+        }
+        router.joinRoom(with: session("10", "20", 2, .catrtc)) { code in
+            XCTAssertEqual(code, CatErrorCode.ok)
+            for invalid in [session("11", "20", 3), session("10", "21", 3), session("10", "20", nil),
+                            session("10", "20", 1), session("10", "20", 2)] {
+                router.hotSwitchProvider(to: invalid, currentRole: .audience, isMicMuted: true) {
+                    XCTAssertEqual($0, CatErrorCode.routeSuperseded)
+                }
+                XCTAssertEqual(router.activeProvider, .catrtc)
+            }
+            router.hotSwitchProvider(to: session("10", "20", 3), currentRole: .audience, isMicMuted: true) {
+                XCTAssertEqual($0, CatErrorCode.ok)
+                XCTAssertEqual(router.activeProvider, .agora)
+                done.fulfill()
+            }
+        }
+        wait(for: [done], timeout: 3)
+    }
+
     func testDualEngineHotSwitchToAgoraRestoresBroadcasterRole() {
         let catEngine = CatRTCEngineManager(transport: CatLoopbackTransportDriver())
         let agoraFallbackEngine = CatRTCEngineManager(transport: CatLoopbackTransportDriver())

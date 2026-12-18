@@ -48,6 +48,7 @@ struct CatRTPWindow {
 final class CatCaptureLevel: NSObject, AudioRenderer, @unchecked Sendable {
     private let lock = NSLock()
     private var peak: Int?
+    private var frames = 0
 
     func render(pcmBuffer buffer: AVAudioPCMBuffer) {
         let count = Int(buffer.frameLength)
@@ -69,14 +70,17 @@ final class CatCaptureLevel: NSObject, AudioRenderer, @unchecked Sendable {
         let db = 10 * log10(max(1e-10, energy / Double(count)))
         let value = Int(max(0, min(100, (db + 60) * 100 / 60)).rounded())
         lock.lock()
+        frames += count
         peak = max(peak ?? 0, value)
         lock.unlock()
     }
 
-    func consume() -> Int? {
+    func consume() -> Int? { drain().level }
+
+    func drain() -> (frames: Int, level: Int?) {
         lock.lock()
-        defer { peak = nil; lock.unlock() }
-        return peak
+        defer { peak = nil; frames = 0; lock.unlock() }
+        return (frames, peak)
     }
 }
 
