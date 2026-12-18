@@ -2,14 +2,14 @@
   "name": "CatRTCKit",
   "version": "1.0.1",
   "summary": "CatRTC voice rooms, media-mode audio and WebRTC statistics for iOS.",
-  "homepage": "https://github.com/qssisok/CatRTCKit",
+  "homepage": "https://github.com/qssisok/catrtc-ios-sdk",
   "license": {
     "type": "MIT",
     "file": "LICENSE"
   },
   "authors": "Keke Audio Team",
   "source": {
-    "git": "https://github.com/qssisok/CatRTCKit.git",
+    "git": "https://github.com/qssisok/catrtc-ios-sdk.git",
     "tag": "1.0.1"
   },
   "platforms": {
