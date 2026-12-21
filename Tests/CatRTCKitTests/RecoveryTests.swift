@@ -168,4 +168,20 @@ final class RecoveryTests: XCTestCase {
         XCTAssertNil(driver.connectedURL)
         engine.leaveChannel(completion: nil)
     }
+
+    @MainActor
+    func testInvalidationRequiresStrictlyNewerGrant() async {
+        let driver = CatLoopbackTransportDriver()
+        let engine = await joined(driver)
+        engine.setRoleType(.broadcaster) { XCTAssertTrue($0) }
+        engine.setMuteLocalAudioStream(false)
+        let events = RecoveryEvents()
+        let failed = expectation(description: "same route declined")
+        events.failed = { failed.fulfill() }
+        engine.delegate = events
+        engine.recover(code: CatErrorCode.iceMediaFailed, detail: "test", invalidated: 4)
+        await fulfillment(of: [failed], timeout: 3)
+        XCTAssertFalse(driver.isPublishingMic)
+        engine.leaveChannel(completion: nil)
+    }
 }

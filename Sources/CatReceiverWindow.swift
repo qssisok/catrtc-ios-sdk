@@ -17,6 +17,8 @@ struct CatReceiverWindow {
         var actual: Int?
         var target: Int?
         var nacks: Int?
+        var emitted: Int?
+        var concealed: Int?
     }
 
     private struct Policy {
@@ -62,6 +64,7 @@ struct CatReceiverWindow {
         var delay = 0.0, target = 0.0, total = 0.0
         var nacks: Int? = rows.isEmpty ? nil : 0
         var complete = true
+        var plc: Int? = rows.keys == last.keys ? 0 : nil
         for (key, row) in rows {
             var policy = policies[key] ?? Policy()
             defer {
@@ -87,6 +90,10 @@ struct CatReceiverWindow {
                 continue
             }
             let count = Double(end - start)
+            if let a = row.concealed, let b = old.concealed, a >= b,
+               a - b <= end - start, let sum = plc, a - b <= UInt64(Int.max - sum) {
+                plc = sum + Int(a - b)
+            } else { plc = nil }
             guard count > 0 else { continue }
             policy.observe(row, old: old, count: count)
             total += count
@@ -101,7 +108,9 @@ struct CatReceiverWindow {
             let value = 1000 * seconds / total
             return value >= 0 && value < 3_600_000 ? Int(value.rounded()) : nil
         }
-        return Interval(actual: ms(delay), target: ms(target), nacks: nacks)
+        let paired = complete && plc != nil && total > 0 && total < Double(Int.max)
+        return Interval(actual: ms(delay), target: ms(target), nacks: nacks,
+                        emitted: paired ? Int(total) : nil, concealed: paired ? plc : nil)
     }
 
     private static func applyDelay(_ source: UInt, _ ms: Int) -> Bool {

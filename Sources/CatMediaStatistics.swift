@@ -49,6 +49,12 @@ final class CatCaptureLevel: NSObject, AudioRenderer, @unchecked Sendable {
     private let lock = NSLock()
     private var peak: Int?
     private var frames = 0
+    private var first: TimeInterval?
+    var firstPCM: TimeInterval? {
+        lock.lock()
+        defer { lock.unlock() }
+        return first
+    }
 
     private var channels: Int?
 
@@ -75,6 +81,7 @@ final class CatCaptureLevel: NSObject, AudioRenderer, @unchecked Sendable {
         let db = 10 * log10(max(1e-10, energy / Double(count * channelCount)))
         let value = Int(max(0, min(100, (db + 60) * 100 / 60)).rounded())
         lock.lock()
+        if first == nil { first = ProcessInfo.processInfo.systemUptime }
         if frames == 0 { channels = channelCount }
         else if channels != channelCount { channels = nil }
         frames += count
@@ -245,7 +252,9 @@ final class CatMediaStatistics {
         snapshot.txRetransmitKbps = retries.measure(enabled ? resent : [:]).kbps
         snapshot.networkState = state
         snapshot.txTargetKbps = target
-        snapshot.concealedSamples = concealment.sample(missingConcealment ? [:] : compensated)
+        let legacy = concealment.sample(missingConcealment ? [:] : compensated)
+        snapshot.concealedSamples = interval.concealed ?? legacy
+        snapshot.emittedSamples = interval.emitted
         if enabled {
             switch AudioManager.shared.audioProcessingState.noiseSuppression.effective {
             case .disabled: snapshot.nsEnabled = false

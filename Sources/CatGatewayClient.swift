@@ -10,16 +10,18 @@ public struct CatGatewayTokenRequest: Codable, Sendable {
     public let sdkVersion: String
     public let deviceModel: String
     public let osVersion: String
+    public let preferredRegion: String?
     public let preferSoundCard: Bool
 
     public init(
         roomId: String,
         scene: String = "party_voice",
         platform: String = "ios",
-        sdkVersion: String = "1.4.0",
+        sdkVersion: String = "1.5.0",
         deviceModel: String = "iPhone",
         osVersion: String = "18.0",
-        preferSoundCard: Bool = false
+        preferSoundCard: Bool = false,
+        preferredRegion: String? = nil
     ) {
         self.roomId = roomId
         self.scene = scene
@@ -27,6 +29,7 @@ public struct CatGatewayTokenRequest: Codable, Sendable {
         self.sdkVersion = sdkVersion
         self.deviceModel = deviceModel
         self.osVersion = osVersion
+        self.preferredRegion = preferredRegion
         self.preferSoundCard = preferSoundCard
     }
 
@@ -37,6 +40,7 @@ public struct CatGatewayTokenRequest: Codable, Sendable {
         case sdkVersion = "sdk_version"
         case deviceModel = "device_model"
         case osVersion = "os_version"
+        case preferredRegion = "preferred_region"
         case preferSoundCard = "prefer_sound_card"
     }
 }
@@ -87,6 +91,13 @@ public struct CatGatewayTelemetryRequest: Codable, Sendable {
     public internal(set) var rxNackCount: Int?
     public internal(set) var txRetransmitKbps: Double?
     public internal(set) var neuralNsEnabled: Bool?
+    public internal(set) var callID: String?
+    public internal(set) var sampleSeq: Int?
+    public internal(set) var joinMs: Int?
+    public internal(set) var firstAudioMs: Int?
+    public internal(set) var reconnectCount: Int?
+    public internal(set) var emittedSamples: Int?
+    public internal(set) var carrier: String?
     public internal(set) var concealedSamples: Int?
     public let audioSessionMode: String?
     public let audioInput: String?
@@ -181,6 +192,13 @@ public struct CatGatewayTelemetryRequest: Codable, Sendable {
         case rxNackCount = "rx_nack_count"
         case txRetransmitKbps = "tx_retransmit_kbps"
         case neuralNsEnabled = "neural_ns_enabled"
+        case callID = "call_id"
+        case sampleSeq = "sample_seq"
+        case joinMs = "join_ms"
+        case firstAudioMs = "first_audio_ms"
+        case reconnectCount = "reconnect_count"
+        case emittedSamples = "emitted_samples"
+        case carrier = "carrier"
         case concealedSamples = "concealed_samples"
         case rxBitrateKbps = "rx_bitrate_kbps"
         case audioSessionMode = "audio_session_mode"
@@ -218,6 +236,8 @@ private struct GatewayEnvelope<T: Decodable>: Decodable {
 
 private struct GatewayTokenDataDTO: Decodable {
     struct CatConfigDTO: Decodable {
+        let region: String?
+        let node_id: String?
         let ws_url: String
         let backup_ws_url: String?
         let audio_profile: CatAudioProfile
@@ -258,7 +278,8 @@ private struct GatewayTokenDataDTO: Decodable {
             encryptionKey: encryption.enabled ? encryption.key : nil,
             encryptionSalt: encryption.enabled ? encryption.salt : nil,
             device3APolicy: device_3a_policy, routeVersion: route_version,
-            stereoSupported: catrtc_config?.stereo_supported
+            stereoSupported: catrtc_config?.stereo_supported,
+            region: catrtc_config?.region, nodeID: catrtc_config?.node_id
         )
     }
 }
@@ -315,6 +336,7 @@ public final class CatGatewayClient {
         return route
     }
 
+    public var telemetryCarrier: String?
     private let baseURL: URL
     private let urlSession: URLSession
 
@@ -382,6 +404,11 @@ public final class CatGatewayClient {
     }
 
     public func reportTelemetry(_ telemetry: CatGatewayTelemetryRequest, token: String) async {
+        _ = await uploadTelemetry(telemetry, token: token)
+    }
+
+    func uploadTelemetry(_ telemetry: CatGatewayTelemetryRequest, token: String) async -> Bool {
+        struct Hint: Decodable { let rejoin_required: Bool? }
         var req = URLRequest(url: baseURL.appendingPathComponent("v2/rtc/telemetry"))
         req.httpMethod = "POST"
         req.timeoutInterval = 2.0
@@ -389,6 +416,10 @@ public final class CatGatewayClient {
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         req.setValue(telemetry.uid, forHTTPHeaderField: "X-Keke-UID")
         req.httpBody = try? JSONEncoder().encode(telemetry)
-        _ = try? await urlSession.data(for: req)
+        guard let (data, response) = try? await urlSession.data(for: req),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let envelope = try? JSONDecoder().decode(GatewayEnvelope<Hint>.self, from: data),
+              envelope.code == 0 else { return false }
+        return envelope.data?.rejoin_required == true
     }
 }

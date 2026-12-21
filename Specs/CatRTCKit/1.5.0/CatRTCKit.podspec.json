@@ -1,0 +1,40 @@
+{
+  "name": "CatRTCKit",
+  "version": "1.5.0",
+  "summary": "CatRTC voice rooms, media-mode audio and WebRTC statistics for iOS.",
+  "homepage": "https://github.com/qssisok/catrtc-ios-sdk",
+  "license": {
+    "type": "MIT",
+    "file": "LICENSE"
+  },
+  "authors": "Keke Audio Team",
+  "source": {
+    "git": "https://github.com/qssisok/catrtc-ios-sdk.git",
+    "tag": "1.5.0"
+  },
+  "platforms": {
+    "ios": "15.0"
+  },
+  "swift_versions": "5.0",
+  "source_files": [
+    "Sources/**/*.swift",
+    "Voice/**/*.{c,h}"
+  ],
+  "public_header_files": "Voice/include/CatRTCVoice.h",
+  "private_header_files": "Voice/RNNoise/*.h",
+  "preserve_paths": "Voice/LICENSE-RNNoise",
+  "frameworks": [
+    "Foundation",
+    "AVFoundation",
+    "CryptoKit",
+    "Network",
+    "UIKit",
+    "Accelerate"
+  ],
+  "dependencies": {
+    "CatRTCBindingLiveKit": [
+      "= 2.21.0.3"
+    ]
+  },
+  "swift_version": "5.0"
+}

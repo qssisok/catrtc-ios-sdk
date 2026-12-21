@@ -133,6 +133,7 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
     private var voiceOnlyMuted = false
     private var reconnecting = false
     private var communication = false
+    private var quality = CatCallQuality()
     private var latestRouteVersion: Int64?
     private var activeSessionConfig: CatRTCSessionConfig?
     private var frameCryptor: CatFrameCryptor?
@@ -513,8 +514,13 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
     }
 
     public func signalDidDisconnectUnexpectedly(code: Int, detail: String) {
+        recover(code: code, detail: detail, invalidated: nil)
+    }
+
+    func recover(code: Int, detail: String, invalidated: Int64?) {
         guard isConnected, teardownToken == nil, !reconnecting, let cfg = activeSessionConfig else { return }
         reconnecting = true
+        if invalidated != nil { transport.setMicrophonePublishEnabled(false) }
         routeCheck?.cancel()
         // A full disconnect loses the backing track. Never replace music-only
         // transmission with an open microphone when creating the next room.
@@ -531,6 +537,9 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
                     let fresh = try await client.fetchJoinSession(uid: cfg.uid, request: self.rejoinRequest(cfg))
                     guard self.connectionID == attempt, !Task.isCancelled else { return }
                     let floor = self.latestRouteVersion ?? 0
+                    if let invalidated, (fresh.routeVersion ?? 0) <= invalidated {
+                        throw URLError(.badServerResponse)
+                    }
                     guard fresh.roomId == cfg.roomId, fresh.uid == cfg.uid, !fresh.token.isEmpty,
                           (fresh.routeVersion ?? 0) >= floor, fresh.routeVersion.map({ $0 > 0 }) ?? true
                     else { throw URLError(.badServerResponse) }
@@ -539,6 +548,8 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
                         self.latestRouteVersion = version
                         _ = self.stopLocalAudioPublishing()
                         self.isConnected = false
+                        if let live = self.transport as? CatLiveKitTransport { await live.disconnect() }
+                        guard self.connectionID == attempt else { return }
                         self.onRoomRouteChanged?(CatRoomRoute(roomId: cfg.roomId, provider: fresh.provider, routeVersion: version))
                         return
                     }
@@ -576,6 +587,10 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
                 }
             } catch {
                 guard self.connectionID == attempt, !Task.isCancelled else { return }
+                if invalidated != nil, let live = self.transport as? CatLiveKitTransport {
+                    await live.disconnect()
+                    guard self.connectionID == attempt, !Task.isCancelled else { return }
+                }
                 await self.handleConnectionFailure(config: cfg, code: code, detail: detail)
             }
         }
@@ -611,6 +626,7 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
         currentToken = config.token
         connectionID = attempt
         let startedUptime = ProcessInfo.processInfo.systemUptime
+        quality = CatCallQuality(start: startedUptime)
         activeSessionConfig = config
         currentChannelId = config.roomId
         currentUid = config.uid
@@ -713,6 +729,7 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
     ) async throws {
         func connect(_ url: String) async throws {
             if let live = transport as? CatLiveKitTransport {
+                live.nextCall = self.quality
                 try await live.connect(url: url, token: token, profile: profile, cryptor: cryptor,
                                        stereoSupported: stereoSupported, routeVersion: routeVersion)
             } else {
@@ -751,6 +768,11 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
                     }
                 }
             }
+        }
+        let attempt = connectionID
+        live.onRouteInvalidated = { [weak self] version in
+            guard let self, self.connectionID == attempt else { return }
+            self.recover(code: CatErrorCode.iceMediaFailed, detail: "Media route changed", invalidated: version)
         }
         live.startTelemetry(gateway: gatewayClient) { [weak self] in
             (self?.isRoomBroadcaster == true, self?.audioEngine.bgmDecoder.isActive == true)

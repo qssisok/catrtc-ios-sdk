@@ -45,6 +45,14 @@ final class CatRemoteMeters {
     }
     private var taps: [ObjectIdentifier: Tap] = [:]
 
+    private var earliest: TimeInterval?
+    var firstPCM: TimeInterval? {
+        for tap in taps.values {
+            if let t = tap.meter.firstPCM { earliest = min(earliest ?? t, t) }
+        }
+        return earliest
+    }
+
     func sync(_ room: Room, preferences: CatListeningPreferences, reapply: Bool = false) {
         var keep = Set<ObjectIdentifier>()
         for user in room.remoteParticipants.values {
@@ -62,6 +70,7 @@ final class CatRemoteMeters {
             }
         }
         for (key, tap) in taps where !keep.contains(key) {
+            if let t = tap.meter.firstPCM { earliest = min(earliest ?? t, t) }
             tap.track.remove(audioRenderer: tap.meter)
             taps.removeValue(forKey: key)
         }
@@ -70,6 +79,7 @@ final class CatRemoteMeters {
     func clear() {
         for tap in taps.values { tap.track.remove(audioRenderer: tap.meter) }
         taps.removeAll()
+        earliest = nil
     }
 
     func take(_ prefs: CatListeningPreferences) -> [CatRemoteAudioSample] {
