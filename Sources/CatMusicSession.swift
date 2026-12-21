@@ -69,6 +69,14 @@ final class CatMusicReader {
 
 public final class CatMusicSession: NSObject, AudioCustomProcessingDelegate, @unchecked Sendable {
     private let dsp = CatStudioDSP()
+    private let cleanup = CatVoiceCleanup()
+    private var enhanceVoice = false
+    var renderHistory: CatRenderHistory { cleanup.history }
+
+    func setVoiceCleanup(_ enabled: Bool) {
+        sync { enhanceVoice = enabled; cleanup.reset() }
+        renderHistory.reset()
+    }
     private let lock = NSLock()
     private var localVolume = 80
     private var streaming = false
@@ -131,6 +139,7 @@ public final class CatMusicSession: NSObject, AudioCustomProcessingDelegate, @un
         sync {
             streaming = enabled
             if !enabled {
+                cleanup.reset()
                 monitored = false
                 dsp.ear = false
                 dsp.backing.clear()
@@ -144,6 +153,7 @@ public final class CatMusicSession: NSObject, AudioCustomProcessingDelegate, @un
 
     func muteVoice(_ muted: Bool) {
         sync {
+            cleanup.reset()
             dsp.micMuted = muted
             if muted { dsp.ear = false }
         }
@@ -372,7 +382,7 @@ public final class CatMusicSession: NSObject, AudioCustomProcessingDelegate, @un
     deinit { timer?.cancel(); stopOutput() }
 
     public func audioProcessingInitialize(sampleRate: Int, channels: Int) {
-        sync { self.sampleRate = sampleRate; dsp.resetVoice(); dsp.backing.clear() }
+        sync { self.sampleRate = sampleRate; cleanup.reset(); dsp.resetVoice(); dsp.backing.clear() }
     }
 
     public func audioProcessingProcess(audioBuffer: LKAudioBuffer) {
@@ -383,6 +393,11 @@ public final class CatMusicSession: NSObject, AudioCustomProcessingDelegate, @un
                     audioBuffer.rawBuffer(forChannel: channel).update(repeating: 0, count: audioBuffer.frames)
                 }
                 return
+            }
+            if enhanceVoice && !dsp.micMuted {
+                cleanup.process(audioBuffer.rawBuffer(forChannel: 0),
+                                audioBuffer.channels == 2 ? audioBuffer.rawBuffer(forChannel: 1) : nil,
+                                frames: audioBuffer.frames, rate: sampleRate, now: ProcessInfo.processInfo.systemUptime)
             }
             dsp.process(audioBuffer.rawBuffer(forChannel: 0),
                         audioBuffer.channels == 2 ? audioBuffer.rawBuffer(forChannel: 1) : nil,
@@ -408,6 +423,8 @@ public final class CatMusicSession: NSObject, AudioCustomProcessingDelegate, @un
             sample.reverb = dsp.reverb.rawValue
             sample.txChannels = active ? dsp.channels : nil
             sample.muted = !active || dsp.micMuted
+            if sample.muted { sample.nsEnabled = nil }
+            else if enhanceVoice && cleanup.processed && dsp.channels != nil { sample.nsEnabled = true }
             sample.captureLevel = sample.muted ? nil : dsp.peak
             sample.audioLevel = sample.captureLevel
             dsp.peak = nil

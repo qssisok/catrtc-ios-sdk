@@ -21,8 +21,8 @@ let package = Package(
         ),
         .binaryTarget(
             name: "LiveKitWebRTC",
-            url: "https://github.com/qssisok/catrtc-ios-sdk/releases/download/1.2.0/LiveKitWebRTC.xcframework.zip",
-            checksum: "6021965b29a4c3811abfc910a6c01dc507b62a8a97076492b2e488e368a124ad"
+            url: "https://github.com/qssisok/catrtc-ios-sdk/releases/download/1.3.0/LiveKitWebRTC.xcframework.zip",
+            checksum: "28c8b8c436029af0eaaf601a3b592a113d3dba23aa12e4a490638e48a1cad61b"
         ),
         .binaryTarget(
             name: "RustLiveKitFFI",

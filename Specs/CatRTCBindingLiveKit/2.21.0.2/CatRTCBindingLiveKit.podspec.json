@@ -1,0 +1,26 @@
+{
+  "name": "CatRTCBindingLiveKit",
+  "version": "2.21.0.2",
+  "summary": "LiveKit upstream binary for CatRTCKit (LiveKit).",
+  "homepage": "https://github.com/livekit/client-sdk-swift-xcframework",
+  "authors": "LiveKit",
+  "license": {
+    "type": "Apache-2.0"
+  },
+  "platforms": {
+    "ios": "15.0"
+  },
+  "source": {
+    "http": "https://github.com/livekit/client-sdk-swift-xcframework/releases/download/2.21.0/LiveKit.xcframework.zip",
+    "sha256": "e83815fb1fa61c03a3d3781f77ceebf4d81fcc8ae4a57580b3be58ff6a9f1c8d"
+  },
+  "vendored_frameworks": "LiveKit.xcframework",
+  "dependencies": {
+    "CatRTCBindingLiveKitWebRTC": [
+      "= 150.7871.10.2"
+    ],
+    "CatRTCBindingRustLiveKitFFI": [
+      "= 0.13.4"
+    ]
+  }
+}

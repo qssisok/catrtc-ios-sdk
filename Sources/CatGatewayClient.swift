@@ -79,6 +79,10 @@ public struct CatGatewayTelemetryRequest: Codable, Sendable {
     public let rxLossPct: Double?
     public let txBitrateKbps: Double?
     public let rxBitrateKbps: Double?
+    public internal(set) var txTargetKbps: Int?
+    public internal(set) var networkState: String?
+    public internal(set) var nsEnabled: Bool?
+    public internal(set) var concealedSamples: Int?
     public let audioSessionMode: String?
     public let audioInput: String?
     public let sampleRateHz: Int?
@@ -164,6 +168,10 @@ public struct CatGatewayTelemetryRequest: Codable, Sendable {
         case txLossPct = "tx_loss_pct"
         case rxLossPct = "rx_loss_pct"
         case txBitrateKbps = "tx_bitrate_kbps"
+        case txTargetKbps = "tx_target_kbps"
+        case networkState = "network_state"
+        case nsEnabled = "ns_enabled"
+        case concealedSamples = "concealed_samples"
         case rxBitrateKbps = "rx_bitrate_kbps"
         case audioSessionMode = "audio_session_mode"
         case audioInput = "audio_input"

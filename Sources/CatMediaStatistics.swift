@@ -107,6 +107,8 @@ struct CatUplinkWatch {
 }
 
 final class CatMediaStatistics {
+    private var concealment = CatConcealmentWindow()
+    private var sender = CatAudioSender()
     private var tx = CatRTPWindow()
     private var rx = CatRTPWindow()
     private let path = NWPathMonitor()
@@ -156,7 +158,10 @@ final class CatMediaStatistics {
         var outbound: [String: CatRTPWindow.Counter] = [:]
         var inbound: [String: CatRTPWindow.Counter] = [:]
         var rtts = [Double](), jitter = [Double]()
-        var feedback = [RemoteInboundRtpStreamStatistics]()
+        var report: RemoteInboundRtpStreamStatistics?
+        var ssrc: UInt?
+        var compensated = [String: CatConcealmentWindow.Sample]()
+        var missingConcealment = false
         for publication in local + remote {
             guard let stats = publication.track?.statistics else { continue }
             let prefix = publication.sid.stringValue + "/"
@@ -165,18 +170,28 @@ final class CatMediaStatistics {
                 rtts.append(rtt)
             }
             for value in stats.outboundRtpStream {
+                guard publication is LocalTrackPublication, let id = value.ssrc, id > 0 else { continue }
+                ssrc = id
+                report = stats.remoteInboundRtpStream.filter {
+                    CatAudioSender.matches(ssrc: id, outboundID: value.id, source: $0.ssrc, localID: $0.localId)
+                }.max { $0.timestamp < $1.timestamp }
                 outbound[prefix + value.id] = .init(timestampUs: value.timestamp, bytes: value.bytesSent, received: nil, lost: nil)
             }
             for value in stats.inboundRtpStream {
                 inbound[prefix + value.id] = .init(timestampUs: value.timestamp, bytes: value.bytesReceived,
                                                   received: value.packetsReceived, lost: value.packetsLost)
+                if let n = value.concealedSamples {
+                    compensated[prefix + value.id] = .init(time: value.timestamp, count: n)
+                } else { missingConcealment = true }
                 if let j = value.jitter { jitter.append(j) }
             }
-            feedback += stats.remoteInboundRtpStream
         }
         let upload = tx.measure(outbound)
         let download = rx.measure(inbound)
-        let loss = feedback.compactMap { $0.fractionLost }.filter { (0...1).contains($0) }.max()
+        let loss = report?.fractionLost.flatMap { (0...1).contains($0) ? $0 : nil }
+        let (state, target) = sender.update(ssrc: enabled ? ssrc : nil, profile: profile,
+            timestamp: report?.timestamp, sequence: report?.roundTripTimeMeasurements,
+            loss: report?.fractionLost, rtt: report?.roundTripTime)
         var aec: Bool?
         if enabled {
             switch AudioManager.shared.audioProcessingState.echoCancellation.effective {
@@ -203,16 +218,27 @@ final class CatMediaStatistics {
         let system = ProcessInfo.processInfo.operatingSystemVersionString
         let platform = "macos"
         #endif
-        return CatGatewayTelemetryRequest(
+        var snapshot = CatGatewayTelemetryRequest(
             roomId: name, uid: uid, event: event, role: broadcaster ? "broadcaster" : "audience",
             muted: !enabled, bgmPlaying: bgm,
-            rttMs: ms(rtts.max() ?? feedback.compactMap { $0.roundTripTime }.max()),
-            jitterMs: ms(jitter.max() ?? feedback.compactMap { $0.jitter }.max()),
+            rttMs: ms(rtts.max() ?? report?.roundTripTime),
+            jitterMs: ms(jitter.max() ?? report?.jitter),
             txLossPct: loss.map { $0 * 100 }, rxLossPct: download.loss,
             txBitrateKbps: upload.kbps, rxBitrateKbps: download.kbps,
             audioSessionMode: mode, audioInput: input, sampleRateHz: rate, audioRoute: route,
             aecEnabled: aec, audioProfile: profile.rawValue, platform: platform,
             deviceModel: model, osVersion: system, networkType: networkType
         )
+        snapshot.networkState = state
+        snapshot.txTargetKbps = target
+        snapshot.concealedSamples = concealment.sample(missingConcealment ? [:] : compensated)
+        if enabled {
+            switch AudioManager.shared.audioProcessingState.noiseSuppression.effective {
+            case .disabled: snapshot.nsEnabled = false
+            case .software, .platform, .softwareAndPlatform: snapshot.nsEnabled = true
+            default: break
+            }
+        }
+        return snapshot
     }
 }

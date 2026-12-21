@@ -122,6 +122,10 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
 
     private func releaseMusic() {
         music.reset()
+        if AudioManager.shared.renderPreProcessingDelegate as? CatRenderHistory === music.renderHistory {
+            AudioManager.shared.renderPreProcessingDelegate = nil
+        }
+        music.setVoiceCleanup(false)
         #if os(iOS)
         stereoMic.reset()
         #endif
@@ -169,6 +173,15 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
                                    noiseSuppressionMode: .software)
     }
 
+    // Encrypted Opus must not pay for duplicate RED payloads that the SFU
+    // cannot use for retransmission. Preserve the clear-room RED policy.
+    static func publishOptions(profile: CatAudioProfile, stereo: Bool, encrypted: Bool) -> AudioPublishOptions {
+        let rate = CatAudioBudget().kbps(profile) * 1000
+        return AudioPublishOptions(name: stereo ? "catrtc-music-stereo" : nil,
+                                   encoding: AudioEncoding(maxBitrate: rate),
+                                   dtx: profile == .voiceChat, red: !encrypted)
+    }
+
     public var canPublish: Bool { room?.localParticipant.permissions.canPublish == true }
     public var isPublishing: Bool { room?.localParticipant.isMicrophoneEnabled() == true }
     public var roomName: String? { room?.name }
@@ -184,12 +197,10 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
             provider.setKey(key: key.passphrase)
             return EncryptionOptions(keyProvider: provider)
         }
-        let rate = profile == .voiceChat ? 48_000 : (profile == .studioDirect ? 192_000 : 128_000)
         let options = RoomOptions(
             defaultAudioCaptureOptions: Self.captureOptions(profile: profile, isVoiceRoom: isVoiceRoom),
-            defaultAudioPublishOptions: AudioPublishOptions(name: channels.stereo ? "catrtc-music-stereo" : nil,
-                                                            encoding: AudioEncoding(maxBitrate: rate),
-                                                            dtx: profile == .voiceChat, red: true),
+            defaultAudioPublishOptions: Self.publishOptions(profile: profile, stereo: channels.stereo,
+                                                            encrypted: encryption != nil),
             encryptionOptions: encryption, reportRemoteTrackStatistics: true, singlePeerConnection: false)
         return Room(delegate: self, connectOptions: ConnectOptions(autoSubscribe: true,
             socketConnectTimeoutInterval: timeout), roomOptions: options)
@@ -226,6 +237,7 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
             }
             joined = true
             sessionIdentity = (name, uid)
+            startAudioFeedback()
             if let retry = retryListening, retry.room == name, retry.uid == uid {
                 listening = retry.state
             }
@@ -357,6 +369,11 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
                     if let other = AudioManager.shared.capturePostProcessingDelegate, (other as? CatMusicSession) !== self.music {
                         throw NSError(domain: "CatRTC", code: CatErrorCode.audioDeviceBusy)
                     }
+                    let enhance = self.isVoiceRoom && self.profile != .studioDirect
+                    self.music.setVoiceCleanup(enhance)
+                    if enhance && AudioManager.shared.renderPreProcessingDelegate == nil {
+                        AudioManager.shared.renderPreProcessingDelegate = self.music.renderHistory
+                    }
                     CatAppleMusicBus.setEnabled(self.channels.stereo)
                     AudioManager.shared.capturePostProcessingDelegate = self.music
                     self.music.setTrackEnabled(true)
@@ -482,6 +499,7 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
         let replacement = makeRoom(profile: cfg.audioProfile, cryptor: key, stereoSupported: cfg.stereoSupported)
         grantedForMicRequest = false
         room = replacement
+        reporter = CatMediaStatistics()
         publishedOnConnection = false
         publisherRevoked = false
         await previous.disconnect()
@@ -511,23 +529,30 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
         }
     }
 
-    public func startTelemetry(gateway: CatGatewayClient,
-                               activity: @escaping () -> (broadcaster: Bool, bgm: Bool)) {
-        guard joined, reporter == nil else { return }
-        let metrics = CatMediaStatistics()
-        reporter = metrics
-        self.gateway = gateway
-        self.activity = activity
-        report("join")
+    // Adaptation runs even for clients that don't configure telemetry uploads.
+    private func startAudioFeedback() {
+        guard telemetryTimer == nil else { return }
+        reporter = CatMediaStatistics()
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.report("stats") }
         RunLoop.main.add(timer, forMode: .common)
         telemetryTimer = timer
     }
 
+    public func startTelemetry(gateway: CatGatewayClient,
+                               activity: @escaping () -> (broadcaster: Bool, bgm: Bool)) {
+        guard joined, self.gateway == nil else { return }
+        self.gateway = gateway
+        self.activity = activity
+        report("join")
+    }
+
     private func report(_ event: String) {
-        guard let room, room.connectionState == .connected, let activity = activity?(),
+        let status = activity?()
+        guard let room, room.connectionState == .connected,
               var snapshot = reporter?.sample(room: room, profile: profile, event: event,
-                                               broadcaster: activity.broadcaster, bgm: activity.bgm) else { return }
+                                               broadcaster: status?.broadcaster ?? false,
+                                               bgm: status?.bgm ?? false) else { return }
+        guard gateway != nil else { return }
         meters.sync(room, preferences: listening)
         let tracks = meters.take(listening)
         music.measure(&snapshot, publishing: canPublish && isPublishing)

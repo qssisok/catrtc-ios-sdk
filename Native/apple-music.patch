@@ -149,3 +149,71 @@
      } @catch (NSException* exception) {
        LOGE() << "Failed to connect input mixer to sink node: " << exception.reason.UTF8String;
        return rollback(kAudioEngineDeviceFormatError);
+--- a/sdk/objc/api/peerconnection/RTCPeerConnection.mm
++++ b/sdk/objc/api/peerconnection/RTCPeerConnection.mm
+@@ -468,6 +468,57 @@
+
+ }  // namespace webrtc
+
++// LiveKit keeps its sender private. Use the actual outbound audio SSRC
++// to update that sender, never another room's default audio track.
++@interface CatRTCAudioRateV1 : NSObject
+++ (void)registerPeer:(RTC_OBJC_TYPE(RTCPeerConnection) *)peer;
+++ (NSNumber *)applyRate:(NSNumber *)bps toSSRC:(NSNumber *)ssrc;
++@end
++
++@implementation CatRTCAudioRateV1
++static NSHashTable *catrtc_peers;
+++ (void)registerPeer:(RTC_OBJC_TYPE(RTCPeerConnection) *)peer {
++  @synchronized(self) {
++    if (!catrtc_peers) {
++      catrtc_peers = [NSHashTable weakObjectsHashTable];
++    }
++    [catrtc_peers addObject:peer];
++  }
++}
++
+++ (NSNumber *)applyRate:(NSNumber *)bps toSSRC:(NSNumber *)ssrc {
++  const int rate = bps.intValue;
++  const uint32_t id_ssrc = ssrc.unsignedIntValue;
++  if (id_ssrc == 0 || rate < 12000 || rate > 192000) return nil;
++  NSArray *peers;
++  @synchronized(self) {
++    peers = catrtc_peers.allObjects;
++  }
++  webrtc::scoped_refptr<webrtc::RtpSenderInterface> target;
++  for (RTC_OBJC_TYPE(RTCPeerConnection) *peer in peers) {
++    for (RTC_OBJC_TYPE(RTCRtpSender) *sender in peer.senders) {
++      auto native = sender.nativeRtpSender;
++      if (native->ssrc() != id_ssrc) continue;
++      auto track = native->track();
++      if (!track || track->kind() != "audio" || !track->enabled()) continue;
++      if (target && target != native) return nil;
++      target = native;
++    }
++  }
++  if (!target) return nil;
++  auto p = target->GetParameters();
++  if (p.encodings.size() != 1 || !p.encodings[0].active) return nil;
++  if (p.encodings[0].max_bitrate_bps != rate) {
++    p.encodings[0].max_bitrate_bps = rate;
++    if (!target->SetParameters(p).ok()) return nil;
++    p = target->GetParameters();
++  }
++  if (target->ssrc() != id_ssrc || p.encodings.size() != 1 ||
++      p.encodings[0].max_bitrate_bps != rate) return nil;
++  return @(rate);
++}
++@end
++
+ @implementation RTC_OBJC_TYPE (RTCPeerConnection) {
+   RTC_OBJC_TYPE(RTCPeerConnectionFactory) * _factory;
+   NSMutableArray<RTC_OBJC_TYPE(RTCMediaStream) *> *_localStreams;
+@@ -534,6 +585,7 @@
+     _factory = factory;
+     _localStreams = [[NSMutableArray alloc] init];
+     _delegate = delegate;
++    [CatRTCAudioRateV1 registerPeer:self];
+   }
+   return self;
+ }
