@@ -1,0 +1,124 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "com.keke.catrtc",
+    "module": "catrtc-android-sdk",
+    "version": "1.5.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "8.9"
+    }
+  },
+  "variants": [
+    {
+      "name": "releaseVariantReleaseApiPublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "1.9.24"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "catrtc-android-sdk-1.5.0.aar",
+          "url": "catrtc-android-sdk-1.5.0.aar",
+          "size": 1619625,
+          "sha512": "8708d49edb09bec7c5081371dbcaa64e7f7f7c6ec25aec20a0f2e0c1618046fd303ad8a24b97a94661a0d74712894e93bebdc7d024c5dfab6958ab18ce73370a",
+          "sha256": "f5b784ff30809dea11c129d13b1ab1d688e980f13b6e224108e22c674245dee9",
+          "sha1": "9cfdf49bc6a09376e37f22f777e8d734e71b2abc",
+          "md5": "3c0291aa44ce1aae37bac77193e02d71"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseRuntimePublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "io.livekit",
+          "module": "livekit-android",
+          "version": {
+            "requires": "2.32.0"
+          }
+        },
+        {
+          "group": "com.squareup.okhttp3",
+          "module": "okhttp",
+          "version": {
+            "requires": "4.12.0"
+          }
+        },
+        {
+          "group": "com.google.oboe",
+          "module": "oboe",
+          "version": {
+            "requires": "1.9.3"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-android",
+          "version": {
+            "requires": "1.8.1"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "1.9.24"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "catrtc-android-sdk-1.5.0.aar",
+          "url": "catrtc-android-sdk-1.5.0.aar",
+          "size": 1619625,
+          "sha512": "8708d49edb09bec7c5081371dbcaa64e7f7f7c6ec25aec20a0f2e0c1618046fd303ad8a24b97a94661a0d74712894e93bebdc7d024c5dfab6958ab18ce73370a",
+          "sha256": "f5b784ff30809dea11c129d13b1ab1d688e980f13b6e224108e22c674245dee9",
+          "sha1": "9cfdf49bc6a09376e37f22f777e8d734e71b2abc",
+          "md5": "3c0291aa44ce1aae37bac77193e02d71"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseSourcePublication",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "catrtc-android-sdk-1.5.0-sources.jar",
+          "url": "catrtc-android-sdk-1.5.0-sources.jar",
+          "size": 61138,
+          "sha512": "d1b5e41415519daeddfe95a30f6735f083765e653026e39eb26f214535ef1d941408e2756f2fbe7d019e2fc394dbafbd5809bc2ff244bfe5cce92f1165059019",
+          "sha256": "f7b78b1befa62b97e97e4a65d53cf3739d733135f77e6aec7f0b848d2e26461e",
+          "sha1": "5c058fd2dc3964314e4e7b00048aa016c12419ed",
+          "md5": "f13c13dd3e2db0f403e388fdb162dbda"
+        }
+      ]
+    }
+  ]
+}
