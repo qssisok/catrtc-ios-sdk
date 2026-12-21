@@ -16,7 +16,7 @@ public struct CatGatewayTokenRequest: Codable, Sendable {
         roomId: String,
         scene: String = "party_voice",
         platform: String = "ios",
-        sdkVersion: String = "1.2.0",
+        sdkVersion: String = "1.4.0",
         deviceModel: String = "iPhone",
         osVersion: String = "18.0",
         preferSoundCard: Bool = false
@@ -82,6 +82,11 @@ public struct CatGatewayTelemetryRequest: Codable, Sendable {
     public internal(set) var txTargetKbps: Int?
     public internal(set) var networkState: String?
     public internal(set) var nsEnabled: Bool?
+    public internal(set) var jitterBufferMs: Int?
+    public internal(set) var jitterTargetMs: Int?
+    public internal(set) var rxNackCount: Int?
+    public internal(set) var txRetransmitKbps: Double?
+    public internal(set) var neuralNsEnabled: Bool?
     public internal(set) var concealedSamples: Int?
     public let audioSessionMode: String?
     public let audioInput: String?
@@ -171,6 +176,11 @@ public struct CatGatewayTelemetryRequest: Codable, Sendable {
         case txTargetKbps = "tx_target_kbps"
         case networkState = "network_state"
         case nsEnabled = "ns_enabled"
+        case jitterBufferMs = "jitter_buffer_ms"
+        case jitterTargetMs = "jitter_target_ms"
+        case rxNackCount = "rx_nack_count"
+        case txRetransmitKbps = "tx_retransmit_kbps"
+        case neuralNsEnabled = "neural_ns_enabled"
         case concealedSamples = "concealed_samples"
         case rxBitrateKbps = "rx_bitrate_kbps"
         case audioSessionMode = "audio_session_mode"

@@ -109,6 +109,8 @@ struct CatUplinkWatch {
 final class CatMediaStatistics {
     private var concealment = CatConcealmentWindow()
     private var sender = CatAudioSender()
+    private var receivers = CatReceiverWindow()
+    private var retries = CatRTPWindow()
     private var tx = CatRTPWindow()
     private var rx = CatRTPWindow()
     private let path = NWPathMonitor()
@@ -157,6 +159,8 @@ final class CatMediaStatistics {
         let remote = room.remoteParticipants.values.flatMap { $0.audioTracks }.filter { $0.isSubscribed && !$0.isMuted }
         var outbound: [String: CatRTPWindow.Counter] = [:]
         var inbound: [String: CatRTPWindow.Counter] = [:]
+        var playout = [String: CatReceiverWindow.Stats]()
+        var resent = [String: CatRTPWindow.Counter]()
         var rtts = [Double](), jitter = [Double]()
         var report: RemoteInboundRtpStreamStatistics?
         var ssrc: UInt?
@@ -175,9 +179,14 @@ final class CatMediaStatistics {
                 report = stats.remoteInboundRtpStream.filter {
                     CatAudioSender.matches(ssrc: id, outboundID: value.id, source: $0.ssrc, localID: $0.localId)
                 }.max { $0.timestamp < $1.timestamp }
+                resent[prefix + value.id + "/"+String(id)] = .init(timestampUs: value.timestamp,
+                    bytes: value.retransmittedBytesSent, received: nil, lost: nil)
                 outbound[prefix + value.id] = .init(timestampUs: value.timestamp, bytes: value.bytesSent, received: nil, lost: nil)
             }
             for value in stats.inboundRtpStream {
+                playout[prefix + value.id] = .init(us: value.timestamp, samples: value.jitterBufferEmittedCount,
+                    delay: value.jitterBufferDelay, target: value.jitterBufferTargetDelay, nacks: value.nackCount,
+                    concealed: value.concealedSamples, jitter: value.jitter, source: value.ssrc ?? 0)
                 inbound[prefix + value.id] = .init(timestampUs: value.timestamp, bytes: value.bytesReceived,
                                                   received: value.packetsReceived, lost: value.packetsLost)
                 if let n = value.concealedSamples {
@@ -229,6 +238,11 @@ final class CatMediaStatistics {
             aecEnabled: aec, audioProfile: profile.rawValue, platform: platform,
             deviceModel: model, osVersion: system, networkType: networkType
         )
+        let interval = receivers.sample(playout)
+        snapshot.jitterBufferMs = interval.actual
+        snapshot.jitterTargetMs = interval.target
+        snapshot.rxNackCount = interval.nacks
+        snapshot.txRetransmitKbps = retries.measure(enabled ? resent : [:]).kbps
         snapshot.networkState = state
         snapshot.txTargetKbps = target
         snapshot.concealedSamples = concealment.sample(missingConcealment ? [:] : compensated)

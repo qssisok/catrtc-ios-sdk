@@ -1,0 +1,37 @@
+// Private symbol namespace for static SDK builds.
+#pragma once
+#define _celt_autocorr catrtc140__celt_autocorr
+#define _celt_lpc catrtc140__celt_lpc
+#define celt_fir catrtc140_celt_fir
+#define celt_iir catrtc140_celt_iir
+#define celt_pitch_xcorr catrtc140_celt_pitch_xcorr
+#define common catrtc140_common
+#define compute_band_corr catrtc140_compute_band_corr
+#define compute_band_energy catrtc140_compute_band_energy
+#define compute_dense catrtc140_compute_dense
+#define compute_gru catrtc140_compute_gru
+#define compute_rnn catrtc140_compute_rnn
+#define denoise_gru catrtc140_denoise_gru
+#define denoise_output catrtc140_denoise_output
+#define input_dense catrtc140_input_dense
+#define interp_band_gain catrtc140_interp_band_gain
+#define noise_gru catrtc140_noise_gru
+#define opus_fft_alloc catrtc140_opus_fft_alloc
+#define opus_fft_alloc_arch_c catrtc140_opus_fft_alloc_arch_c
+#define opus_fft_alloc_twiddles catrtc140_opus_fft_alloc_twiddles
+#define opus_fft_c catrtc140_opus_fft_c
+#define opus_fft_free catrtc140_opus_fft_free
+#define opus_fft_free_arch_c catrtc140_opus_fft_free_arch_c
+#define opus_fft_impl catrtc140_opus_fft_impl
+#define opus_ifft_c catrtc140_opus_ifft_c
+#define pitch_downsample catrtc140_pitch_downsample
+#define pitch_filter catrtc140_pitch_filter
+#define pitch_search catrtc140_pitch_search
+#define remove_doubling catrtc140_remove_doubling
+#define rnnoise_create catrtc140_rnnoise_create
+#define rnnoise_destroy catrtc140_rnnoise_destroy
+#define rnnoise_get_size catrtc140_rnnoise_get_size
+#define rnnoise_init catrtc140_rnnoise_init
+#define rnnoise_process_frame catrtc140_rnnoise_process_frame
+#define vad_gru catrtc140_vad_gru
+#define vad_output catrtc140_vad_output

@@ -151,7 +151,7 @@
        return rollback(kAudioEngineDeviceFormatError);
 --- a/sdk/objc/api/peerconnection/RTCPeerConnection.mm
 +++ b/sdk/objc/api/peerconnection/RTCPeerConnection.mm
-@@ -468,6 +468,57 @@
+@@ -468,6 +468,86 @@
 
  }  // namespace webrtc
 
@@ -159,6 +159,7 @@
 +// to update that sender, never another room's default audio track.
 +@interface CatRTCAudioRateV1 : NSObject
 ++ (void)registerPeer:(RTC_OBJC_TYPE(RTCPeerConnection) *)peer;
+++ (NSNumber *)applyDelay:(NSNumber *)ms toSSRC:(NSNumber *)ssrc;
 ++ (NSNumber *)applyRate:(NSNumber *)bps toSSRC:(NSNumber *)ssrc;
 +@end
 +
@@ -171,6 +172,34 @@
 +    }
 +    [catrtc_peers addObject:peer];
 +  }
++}
++
++// A NetEq minimum, never a second playout queue. Match the remote encoding
++// exactly. Do not touch video, ambiguous SSRCs, or another room's receivers.
+++ (NSNumber *)applyDelay:(NSNumber *)ms toSSRC:(NSNumber *)ssrc {
++  const int delay = ms.intValue;
++  const uint32_t source = ssrc.unsignedIntValue;
++  if (source == 0 || delay < 0 || delay > 120) return nil;
++  NSArray *peers;
++  @synchronized(self) {
++    peers = catrtc_peers.allObjects;
++  }
++  webrtc::scoped_refptr<webrtc::RtpReceiverInterface> target;
++  for (RTC_OBJC_TYPE(RTCPeerConnection) *peer in peers) {
++    for (RTC_OBJC_TYPE(RTCRtpReceiver) *receiver in peer.receivers) {
++      auto native = receiver.nativeRtpReceiver;
++      auto track = native->track();
++      if (!track || track->kind() != "audio") continue;
++      auto parameters = native->GetParameters();
++      if (parameters.encodings.size() != 1 ||
++          parameters.encodings[0].ssrc != source) continue;
++      if (target && target != native) return nil;
++      target = native;
++    }
++  }
++  if (!target) return nil;
++  target->SetJitterBufferMinimumDelay(delay / 1000.0);
++  return @(delay);
 +}
 +
 ++ (NSNumber *)applyRate:(NSNumber *)bps toSSRC:(NSNumber *)ssrc {
@@ -209,7 +238,7 @@
  @implementation RTC_OBJC_TYPE (RTCPeerConnection) {
    RTC_OBJC_TYPE(RTCPeerConnectionFactory) * _factory;
    NSMutableArray<RTC_OBJC_TYPE(RTCMediaStream) *> *_localStreams;
-@@ -534,6 +585,7 @@
+@@ -534,6 +614,7 @@
      _factory = factory;
      _localStreams = [[NSMutableArray alloc] init];
      _delegate = delegate;

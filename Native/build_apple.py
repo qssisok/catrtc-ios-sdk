@@ -61,8 +61,8 @@ def build(work, jobs):
 def pack(work, framework, output, upstream):
     checked_download(UPSTREAM, upstream, BINARY_SHA)
     binary = framework / 'LiveKitWebRTC'
-    if b'CatRTCStereoCaptureV1' not in binary.read_bytes():
-        raise SystemExit('Missing stereo capture implementation')
+    if not all(marker in binary.read_bytes() for marker in (b'CatRTCStereoCaptureV1', b'applyDelay:toSSRC:')):
+        raise SystemExit('Missing stereo capture or receiver implementation')
     if output.exists():
         raise SystemExit('Choose a new output path')
     with tempfile.TemporaryDirectory(dir=work) as tmp:

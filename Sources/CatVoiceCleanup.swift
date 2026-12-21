@@ -47,34 +47,58 @@ final class CatRenderHistory: NSObject, AudioCustomProcessingDelegate, @unchecke
         valid = min(26, valid + 1)
     }
 
-    /// Project onto one coherent lag. A high normalized correlation and a
-    /// second matching frame are required before removing any reference.
-    func match(_ mic: UnsafePointer<Float>, frames n: Int, now: TimeInterval,
-               into result: UnsafeMutablePointer<Float>) -> (lag: Int, coherence: Float)? {
-        guard n > 0, lock.try() else { return nil }
+    // Copy at most 260 ms under the lock. Correlation and refinement run on
+    // the capture side after the renderer is free to write the next frame.
+    func snapshot(frames n: Int, now: TimeInterval, into copy: UnsafeMutablePointer<Float>) -> Int {
+        guard n > 0, lock.try() else { return 0 }
         defer { lock.unlock() }
-        guard n == blockSize, now >= lastRender, now - lastRender < 0.08 else { return nil }
-        var energy: Float = 0
-        vDSP_svesq(mic, 1, &energy, vDSP_Length(n))
-        guard energy.isFinite, energy > Float(n) else { return nil }
-        return reference.withUnsafeBufferPointer { history in
-            var best: Float = 0.40
-            var found: Int?
-            for lag in 0..<valid {
-                let start = (index + 25 - lag) % 26
-                let block = history.baseAddress! + start * n
-                var power: Float = 0, dot: Float = 0
-                vDSP_svesq(block, 1, &power, vDSP_Length(n))
-                guard power > 16 * Float(n) else { continue }
-                vDSP_dotpr(mic, 1, block, 1, &dot, vDSP_Length(n))
-                let score = dot * dot / (power * energy)
-                if score > best && score.isFinite { best = score; found = lag }
-            }
-            guard let lag = found else { return nil }
-            let start = (index + 25 - lag) % 26
-            result.update(from: history.baseAddress! + start * n, count: n)
-            return (lag, best)
+        guard n == blockSize, now >= lastRender, now - lastRender < 0.08 else { return 0 }
+        let tail = (valid - index) * n
+        reference.withUnsafeBufferPointer { history in
+            if tail > 0 { copy.update(from: history.baseAddress! + index * n, count: tail) }
+            copy.advanced(by: tail).update(from: history.baseAddress!, count: index * n)
         }
+        return valid * n
+    }
+}
+
+/// Find coherent reflections even between 10 ms block boundaries. Normalize
+/// every lag by its own energy. All scratch storage is owned by this session.
+private final class CatEchoSearch {
+    var render = [Float](repeating: 0, count: 480 * 26)
+    private var dots = [Float](repeating: 0, count: 480 * 25 + 1)
+    private var energy = [Float](repeating: 0, count: 480 * 25 + 1)
+    private let ones = [Float](repeating: 1, count: 480)
+    private var squares = [Float](repeating: 0, count: 480 * 26)
+    private var offsets = 0
+
+    func prepare(_ count: Int, frame n: Int) {
+        offsets = count - n + 1
+        guard offsets > 0 else { return }
+        vDSP_vsq(render, 1, &squares, 1, vDSP_Length(count))
+        vDSP_conv(squares, 1, ones, 1, &energy, 1, vDSP_Length(offsets), vDSP_Length(n))
+    }
+
+    func match(_ mic: UnsafePointer<Float>, frame n: Int,
+               into result: UnsafeMutablePointer<Float>) -> Int? {
+        guard offsets > 0 else { return nil }
+        var power: Float = 0
+        vDSP_svesq(mic, 1, &power, vDSP_Length(n))
+        guard power.isFinite, power > Float(n) else { return nil }
+        let length = vDSP_Length(offsets)
+        vDSP_conv(render, 1, mic, 1, &dots, 1, length, vDSP_Length(n))
+        var floor = 16 * Float(n)
+        vDSP_vthr(energy, 1, &floor, &squares, 1, length)
+        dots.withUnsafeMutableBufferPointer { values in
+            let p = values.baseAddress!
+            vDSP_vsq(p, 1, p, 1, length)
+            vDSP_vdiv(squares, 1, p, 1, p, 1, length)
+        }
+        var maxScore: Float = 0, offset: vDSP_Length = 0
+        vDSP_maxvi(dots, 1, &maxScore, &offset, length)
+        guard maxScore.isFinite, maxScore > 0.32 * power, energy[Int(offset)] >= floor else { return nil }
+        render.withUnsafeBufferPointer { result.update(from: $0.baseAddress! + Int(offset), count: n) }
+        return offsets - 1 - Int(offset)
     }
 }
 
@@ -84,7 +108,9 @@ final class CatVoiceCleanup {
     let history = CatRenderHistory()
     private var mic = [Float](repeating: 0, count: 480)
     private var matched = [Float](repeating: 0, count: 480)
-    private var lastLag: Int?
+    private let search = CatEchoSearch()
+    private var direct: Int?
+    private var reflection: Int?
     private var noise: Float = 0
     private var gain: Float = 1
     private var hangover = 0
@@ -93,7 +119,8 @@ final class CatVoiceCleanup {
     private(set) var processed = false
 
     func reset() {
-        lastLag = nil
+        direct = nil
+        reflection = nil
         trained = 0
         hangover = 0
         gain = 1
@@ -107,7 +134,7 @@ final class CatVoiceCleanup {
         vDSP_svesq(matched, 1, &power, n)
         vDSP_svesq(channel, 1, &energy, n)
         vDSP_dotpr(channel, 1, matched, 1, &dot, n)
-        guard power > 0, energy > 0, dot * dot > 0.35 * power * energy else { return }
+        guard power > 0, energy > 0, dot * dot > 0.30 * power * energy else { return }
         var amount = -max(-1, min(1, dot / power)) * 0.95
         vDSP_vsma(matched, 1, &amount, channel, 1, channel, 1, n)
     }
@@ -117,13 +144,26 @@ final class CatVoiceCleanup {
         guard (80...480).contains(n), rate == n * 100 else { return }
         if size != n { reset(); size = n }
         processed = true
-        for i in 0..<n { mic[i] = right.map { 0.5 * (left[i] + $0[i]) } ?? left[i] }
-        let match = history.match(mic, frames: n, now: now, into: &matched)
-        if let m = match, let old = lastLag, abs(m.lag - old) <= 1 {
-            subtractEcho(left, n)
-            if let right { subtractEcho(right, n) }
+        let length = history.snapshot(frames: n, now: now, into: &search.render)
+        search.prepare(length, frame: n)
+        // Require the same path on consecutive frames. Fit the secondary
+        // reflection against the residual, never against the original mix.
+        let previous = direct
+        direct = nil
+        let priorReflection = reflection
+        reflection = nil
+        if length >= n {
+            for path in 0..<2 {
+                for i in 0..<n { mic[i] = right.map { 0.5 * (left[i] + $0[i]) } ?? left[i] }
+                guard let lag = search.match(mic, frame: n, into: &matched) else { break }
+                if path == 0 { direct = lag } else { reflection = lag }
+                guard let old = path == 0 ? previous : priorReflection else { break }
+                let difference = abs(lag - old)
+                guard difference <= n / 32 || abs(difference - n) <= n / 32 else { break }
+                subtractEcho(left, n)
+                if let right { subtractEcho(right, n) }
+            }
         }
-        lastLag = match?.lag
 
         // Learn the residual noise floor only from quiet, unpredictable
         // blocks. A speech onset, tonal signal or sustained level rise freezes

@@ -14,6 +14,12 @@ let package = Package(
         )
     ],
     targets: [
+        .target(
+            name: "CatRTCVoice",
+            path: "Voice",
+            exclude: ["LICENSE-RNNoise"],
+            publicHeadersPath: "include"
+        ),
         .binaryTarget(
             name: "LiveKit",
             url: "https://github.com/livekit/client-sdk-swift-xcframework/releases/download/2.21.0/LiveKit.xcframework.zip",
@@ -21,8 +27,8 @@ let package = Package(
         ),
         .binaryTarget(
             name: "LiveKitWebRTC",
-            url: "https://github.com/qssisok/catrtc-ios-sdk/releases/download/1.3.0/LiveKitWebRTC.xcframework.zip",
-            checksum: "28c8b8c436029af0eaaf601a3b592a113d3dba23aa12e4a490638e48a1cad61b"
+            url: "https://github.com/qssisok/catrtc-ios-sdk/releases/download/1.4.0/LiveKitWebRTC.xcframework.zip",
+            checksum: "76b5cc79d965157244b6b8e2e5080831e2fbbaa0482cf173d51cc6e32991db37"
         ),
         .binaryTarget(
             name: "RustLiveKitFFI",
@@ -31,7 +37,7 @@ let package = Package(
         ),
         .target(
             name: "CatRTCKit",
-            dependencies: ["LiveKit", "LiveKitWebRTC", "RustLiveKitFFI"],
+            dependencies: ["CatRTCVoice", "LiveKit", "LiveKitWebRTC", "RustLiveKitFFI"],
             path: "Sources"
         ),
         .testTarget(

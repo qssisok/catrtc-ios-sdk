@@ -1,0 +1,21 @@
+{
+  "name": "CatRTCBindingLiveKitWebRTC",
+  "version": "150.7871.10.3",
+  "summary": "LiveKit WebRTC with CatRTC stereo capture and adaptive audio sender and receiver parameters.",
+  "homepage": "https://github.com/qssisok/catrtc-ios-sdk",
+  "authors": [
+    "LiveKit",
+    "CatRTC"
+  ],
+  "license": {
+    "type": "BSD-3-Clause"
+  },
+  "platforms": {
+    "ios": "15.0"
+  },
+  "source": {
+    "http": "https://github.com/qssisok/catrtc-ios-sdk/releases/download/1.4.0/LiveKitWebRTC.xcframework.zip",
+    "sha256": "76b5cc79d965157244b6b8e2e5080831e2fbbaa0482cf173d51cc6e32991db37"
+  },
+  "vendored_frameworks": "LiveKitWebRTC.xcframework"
+}
