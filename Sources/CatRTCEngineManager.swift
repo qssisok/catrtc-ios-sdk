@@ -3,6 +3,9 @@
 // 100% 延续 keke-iOS (QYGAgoraManager / QYGRoomBaseRTC) 的主线程状态机、独立生命周期销毁队列与 60s 麦位续期双保险。
 
 import Foundation
+#if os(iOS)
+import UIKit
+#endif
 
 /// 与宿主工程 keke-iOS 中的 QYGRoomAudioPublishingState 1:1 对齐的客户端 60s 麦位发布双保险状态机。
 public struct CatRoomAudioPublishingState: Sendable {
@@ -127,6 +130,10 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
     private var connectionTask: Task<Void, Never>?
     private var currentToken = ""
     private var microphoneWanted = false
+    private var voiceOnlyMuted = false
+    private var reconnecting = false
+    private var communication = false
+    private var latestRouteVersion: Int64?
     private var activeSessionConfig: CatRTCSessionConfig?
     private var frameCryptor: CatFrameCryptor?
     private var roomPublishingState: CatRoomAudioPublishingState?
@@ -158,6 +165,7 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
     // MARK: - 宿主 keke-iOS 60s 麦位发布租约双保险兼容接口
 
     public func beginRoomAudioPublishing(roomId: String, uid: String, sessionId: UUID, isOnMic: Bool) {
+        if isRoomBroadcaster || microphoneWanted { _ = stopLocalAudioPublishing() }
         roomPublishingState = CatRoomAudioPublishingState(
             roomId: roomId,
             uid: uid,
@@ -176,11 +184,12 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
     public var canPublishRoomAudio: Bool {
         guard teardownToken == nil else { return false }
         guard let state = roomPublishingState else { return true }
-        return currentChannelId == state.roomId && state.canPublish(at: ProcessInfo.processInfo.systemUptime)
+        return currentChannelId == state.roomId && currentUid == state.uid &&
+            state.canPublish(at: ProcessInfo.processInfo.systemUptime)
     }
 
     private var canSendLocalAudio: Bool {
-        canPublishRoomAudio && (roomPublishingState == nil || isRoomBroadcaster)
+        isRoomBroadcaster && canPublishRoomAudio
     }
 
     public func checkAndExpireRoomPublishing(roomId: String, uid: String, sessionId: UUID) -> Bool {
@@ -196,12 +205,16 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
 
     public func confirmRoomHeartbeat(roomId: String, uid: String, sessionId: UUID, requestedAt: TimeInterval) -> Bool {
         guard isCurrentRoomAudioSession(roomId: roomId, uid: uid, sessionId: sessionId) else { return false }
-        return roomPublishingState?.confirmHeartbeat(requestedAt: requestedAt, now: ProcessInfo.processInfo.systemUptime) ?? false
+        let accepted = roomPublishingState?.confirmHeartbeat(requestedAt: requestedAt, now: ProcessInfo.processInfo.systemUptime) ?? false
+        if isRoomBroadcaster && !canPublishRoomAudio { _ = stopLocalAudioPublishing() }
+        return accepted
     }
 
     public func confirmRoomMicList(roomId: String, uid: String, sessionId: UUID, isOnMic: Bool, requestedAt: TimeInterval, isSnapshot: Bool) -> Bool {
         guard isCurrentRoomAudioSession(roomId: roomId, uid: uid, sessionId: sessionId) else { return false }
-        return roomPublishingState?.confirmMicList(isOnMic: isOnMic, requestedAt: requestedAt, now: ProcessInfo.processInfo.systemUptime, isSnapshot: isSnapshot) ?? false
+        let accepted = roomPublishingState?.confirmMicList(isOnMic: isOnMic, requestedAt: requestedAt, now: ProcessInfo.processInfo.systemUptime, isSnapshot: isSnapshot) ?? false
+        if isRoomBroadcaster && !canPublishRoomAudio { _ = stopLocalAudioPublishing() }
+        return accepted
     }
 
     @discardableResult
@@ -240,9 +253,13 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
         routeCheck?.cancel()
         routeCheck = nil
         activeSessionConfig = nil
+        latestRouteVersion = nil
+        reconnecting = false
+        voiceOnlyMuted = false
         frameCryptor = nil
         microphoneWanted = false
         mixer.setMicMuted(true)
+        transport.setMicrophonePublishEnabled(false)
         isConnected = false
         isRoomBroadcaster = false
         roomPublishingState = nil
@@ -302,19 +319,46 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
         return true
     }
 
+    @discardableResult public func setMusicStereoEnabled(_ enabled: Bool) -> Bool {
+        guard activeSessionConfig == nil, !isConnected else { return false }
+        return (transport as? CatLiveKitTransport)?.setMusicStereoEnabled(enabled) ?? false
+    }
+
+    private var liveMusic: CatMusicSession? { (transport as? CatLiveKitTransport)?.music }
+    public func setVoiceEffect(_ value: CatVoiceEffect) { liveMusic?.setVoiceEffect(value) }
+    public func setReverb(_ value: CatReverb) { liveMusic?.setReverb(value) }
+    public func setInEarMonitoringVolume(_ value: Int) { liveMusic?.setInEarMonitoringVolume(value) }
+    @discardableResult public func enableInEarMonitoring(_ enabled: Bool) -> Bool {
+        liveMusic?.enableInEarMonitoring(enabled) ?? false
+    }
+
     public func setMuteLocalAudioStream(_ mute: Bool) {
-        let effectiveMute = mute || !canSendLocalAudio
-        _ = setMuteLocalMicIgnoreMusic(effectiveMute)
+        guard isConnected else { return }
+        microphoneWanted = !mute && canSendLocalAudio
+        voiceOnlyMuted = false
+        mixer.setMicMuted(!microphoneWanted)
+        if microphoneWanted && reconnecting { return }
+        transport.setMicrophonePublishEnabled(microphoneWanted)
+        if microphoneWanted { liveMusic?.muteVoice(false) }
     }
 
     @discardableResult
     public func setMuteLocalMicIgnoreMusic(_ mute: Bool) -> Int32 {
         guard isConnected else { return Int32(CatErrorCode.engineUninitialized) }
-        let effectiveMute = mute || !canSendLocalAudio
-        microphoneWanted = !effectiveMute
-        mixer.setMicMuted(effectiveMute)
-        transport.setMicrophonePublishEnabled(!effectiveMute)
-        return Int32(CatErrorCode.ok)
+        guard canSendLocalAudio, microphoneWanted else { return Int32(CatErrorCode.publishUnauthorized) }
+        if reconnecting {
+            guard mute else { return Int32(CatErrorCode.publishUnauthorized) }
+            setMuteLocalAudioStream(true)
+            return 0
+        }
+        if let live = transport as? CatLiveKitTransport {
+            let result = live.setMuteLocalMicIgnoreMusic(mute)
+            guard result == 0 else { return result }
+        } else {
+            mixer.setMicMuted(mute)
+        }
+        voiceOnlyMuted = mute
+        return 0
     }
 
     public var onRemoteAudioSample: ((CatRemoteAudioSample) -> Void)? {
@@ -348,6 +392,7 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
     // MARK: - 双轨分离伴奏混音 (真实 AVAudioFile + AVAudioConverter 48kHz 立体声解码，绕过 3A)
 
     public func startMonitoring(_ callBack: ((CatBackgroundPlayingState, String?, Any?) -> Void)?) {
+        liveMusic?.onStateChanged = callBack
         audioEngine.bgmDecoder.onStateChanged = callBack
     }
 
@@ -360,7 +405,7 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
             callBack?(Int32(CatErrorCode.engineUninitialized), nil)
             return
         }
-        let code = audioEngine.bgmDecoder.start(urlOrPath: urlString, loopMode: playMode)
+        let code = liveMusic?.start(urlString, loops: playMode) ?? audioEngine.bgmDecoder.start(urlOrPath: urlString, loopMode: playMode)
         callBack?(code, nil)
     }
 
@@ -369,7 +414,7 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
             callBack?(Int32(CatErrorCode.engineUninitialized), nil)
             return
         }
-        let code = audioEngine.bgmDecoder.stop()
+        let code = liveMusic?.stop() ?? audioEngine.bgmDecoder.stop()
         callBack?(code, nil)
     }
 
@@ -378,7 +423,7 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
             callBack?(Int32(CatErrorCode.engineUninitialized), nil)
             return
         }
-        let code = audioEngine.bgmDecoder.pause()
+        let code = liveMusic?.pause() ?? audioEngine.bgmDecoder.pause()
         callBack?(code, nil)
     }
 
@@ -391,22 +436,26 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
             callBack?(Int32(CatErrorCode.engineUninitialized), nil)
             return
         }
-        let code = audioEngine.bgmDecoder.resume()
+        let code = liveMusic?.resume() ?? audioEngine.bgmDecoder.resume()
         callBack?(code, nil)
     }
 
     public func adjustAudioMixingVolume(_ volume: Int, callBack: ((Int32, Any?) -> Void)?) {
+        liveMusic?.setPlayoutVolume(volume)
         mixer.setBGMPlayoutVolume(volume)
+        liveMusic?.setPublishVolume(volume)
         mixer.setBGMPublishVolume(volume)
         callBack?(Int32(CatErrorCode.ok), nil)
     }
 
     public func adjustAudioMixingPlayoutVolume(_ volume: Int, callBack: ((Int32, Any?) -> Void)?) {
+        liveMusic?.setPlayoutVolume(volume)
         mixer.setBGMPlayoutVolume(volume)
         callBack?(Int32(CatErrorCode.ok), nil)
     }
 
     public func adjustAudioMixingPublishVolume(_ volume: Int, callBack: ((Int32, Any?) -> Void)?) {
+        liveMusic?.setPublishVolume(volume)
         mixer.setBGMPublishVolume(volume)
         callBack?(Int32(CatErrorCode.ok), nil)
     }
@@ -416,7 +465,7 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
             callBack?(Int32(CatErrorCode.engineUninitialized), 0)
             return
         }
-        let posMs = audioEngine.bgmDecoder.currentPositionMs()
+        let posMs = liveMusic?.currentPositionMs ?? audioEngine.bgmDecoder.currentPositionMs()
         callBack?(Int32(CatErrorCode.ok), posMs)
     }
 
@@ -425,7 +474,7 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
             callBack?(Int32(CatErrorCode.engineUninitialized), nil)
             return
         }
-        let code = audioEngine.bgmDecoder.seek(positionMs: posMs)
+        let code = liveMusic?.seek(posMs) ?? audioEngine.bgmDecoder.seek(positionMs: posMs)
         callBack?(code, nil)
     }
 
@@ -464,20 +513,62 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
     }
 
     public func signalDidDisconnectUnexpectedly(code: Int, detail: String) {
-        guard isConnected, teardownToken == nil, let cfg = activeSessionConfig else { return }
-        // 按 kb/01 第三节状态机执行 <= 8s 自动闪断重连，若连续 2 次失败则自动上报 /v2/rtc/fallback
+        guard isConnected, teardownToken == nil, !reconnecting, let cfg = activeSessionConfig else { return }
+        reconnecting = true
+        routeCheck?.cancel()
+        // A full disconnect loses the backing track. Never replace music-only
+        // transmission with an open microphone when creating the next room.
+        if voiceOnlyMuted { setMuteLocalAudioStream(true) }
         let attempt = connectionID
         connectionTask = Task { @MainActor [weak self] in
             guard let self, self.connectionID == attempt, !Task.isCancelled else { return }
+            defer { if self.connectionID == attempt { self.reconnecting = false } }
             do {
+                var session = cfg
+                var key = self.frameCryptor
+                var token = self.currentToken
+                if let client = self.gatewayClient, cfg.provider == .catrtc {
+                    let fresh = try await client.fetchJoinSession(uid: cfg.uid, request: self.rejoinRequest(cfg))
+                    guard self.connectionID == attempt, !Task.isCancelled else { return }
+                    let floor = self.latestRouteVersion ?? 0
+                    guard fresh.roomId == cfg.roomId, fresh.uid == cfg.uid, !fresh.token.isEmpty,
+                          (fresh.routeVersion ?? 0) >= floor, fresh.routeVersion.map({ $0 > 0 }) ?? true
+                    else { throw URLError(.badServerResponse) }
+                    if fresh.provider != .catrtc {
+                        guard let version = fresh.routeVersion, version > floor else { throw URLError(.badServerResponse) }
+                        self.latestRouteVersion = version
+                        _ = self.stopLocalAudioPublishing()
+                        self.isConnected = false
+                        self.onRoomRouteChanged?(CatRoomRoute(roomId: cfg.roomId, provider: fresh.provider, routeVersion: version))
+                        return
+                    }
+                    guard fresh.wsUrl?.isEmpty == false,
+                          key == nil || fresh.encryptionKey != nil else { throw URLError(.badServerResponse) }
+                    key = try fresh.encryptionKey.map { passphrase in
+                        guard !passphrase.isEmpty, let salt = fresh.encryptionSalt, !salt.isEmpty else {
+                            throw URLError(.badServerResponse)
+                        }
+                        return try CatFrameCryptor(passphrase: passphrase, salt: salt)
+                    }
+                    session = fresh
+                    token = fresh.token
+                }
                 try await self.connectWithBackupFallback(
-                    primaryURL: cfg.wsUrl ?? "",
-                    backupURL: cfg.backupWsUrl ?? "",
-                    token: self.currentToken,
-                    profile: self.currentProfile,
-                    cryptor: self.frameCryptor
+                    primaryURL: session.wsUrl ?? "",
+                    backupURL: session.backupWsUrl ?? "",
+                    token: token,
+                    profile: session.audioProfile,
+                    stereoSupported: session.stereoSupported,
+                    routeVersion: session.routeVersion,
+                    cryptor: key
                 )
                 guard self.connectionID == attempt, !Task.isCancelled else { return }
+                self.activeSessionConfig = session
+                self.latestRouteVersion = session.routeVersion ?? self.latestRouteVersion
+                self.currentToken = token
+                self.frameCryptor = key
+                self.currentProfile = session.audioProfile
+                self.scheduleTokenExpiryReminder(token: token)
                 self.consecutiveConnectFailures = 0
                 self.startInspector()
                 if self.microphoneWanted && self.canSendLocalAudio {
@@ -492,6 +583,18 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
 
     // MARK: - Internal Lifecycle & Timers
 
+    @MainActor
+    private func rejoinRequest(_ config: CatRTCSessionConfig) -> CatGatewayTokenRequest {
+        #if os(iOS)
+        let platform = "ios", model = UIDevice.current.model, system = UIDevice.current.systemVersion
+        #else
+        let platform = "macos", model = "Mac", system = ProcessInfo.processInfo.operatingSystemVersionString
+        #endif
+        return CatGatewayTokenRequest(roomId: config.roomId, scene: communication ? "1v1_voice" : "party_voice",
+                                      platform: platform, deviceModel: model, osVersion: system,
+                                      preferSoundCard: config.audioProfile == .studioDirect)
+    }
+
     private func joinInternal(config: CatRTCSessionConfig, is1v1Communication: Bool, completion: @escaping (Int) -> Void) {
         guard teardownToken == nil else {
             completion(CatErrorCode.engineUninitialized)
@@ -499,6 +602,11 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
         }
 
         connectionTask?.cancel()
+        routeCheck?.cancel()
+        reconnecting = false
+        voiceOnlyMuted = false
+        communication = is1v1Communication
+        latestRouteVersion = config.routeVersion
         let attempt = UUID()
         currentToken = config.token
         connectionID = attempt
@@ -543,6 +651,8 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
                     backupURL: backupURL,
                     token: config.token,
                     profile: config.audioProfile,
+                    stereoSupported: config.stereoSupported,
+                    routeVersion: config.routeVersion,
                     cryptor: cryptor
                 )
                 let elapsedMs = Int((ProcessInfo.processInfo.systemUptime - startedUptime) * 1000)
@@ -597,15 +707,25 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
         backupURL: String,
         token: String,
         profile: CatAudioProfile,
+        stereoSupported: Bool?,
+        routeVersion: Int64?,
         cryptor: CatFrameCryptor?
     ) async throws {
+        func connect(_ url: String) async throws {
+            if let live = transport as? CatLiveKitTransport {
+                try await live.connect(url: url, token: token, profile: profile, cryptor: cryptor,
+                                       stereoSupported: stereoSupported, routeVersion: routeVersion)
+            } else {
+                try await transport.connect(url: url, token: token, profile: profile, cryptor: cryptor)
+            }
+        }
         do {
-            try await transport.connect(url: primaryURL, token: token, profile: profile, cryptor: cryptor)
+            try await connect(primaryURL)
         } catch {
             guard !Task.isCancelled, !backupURL.isEmpty, backupURL != primaryURL else {
                 throw error
             }
-            try await transport.connect(url: backupURL, token: token, profile: profile, cryptor: cryptor)
+            try await connect(backupURL)
         }
     }
 
@@ -623,6 +743,7 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
                           !Task.isCancelled, let self, self.connectionID == generation, self.isConnected,
                           result.routeVersion > latest else { continue }
                     latest = result.routeVersion
+                    self.latestRouteVersion = latest
                     if result.provider != session.provider {
                         self.setMuteLocalAudioStream(true)
                         self.onRoomRouteChanged?(result)
@@ -649,6 +770,7 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
         timer.schedule(deadline: .now() + .milliseconds(200), repeating: .milliseconds(200))
         timer.setEventHandler { [weak self] in
             guard let self, self.isConnected else { return }
+            if self.isRoomBroadcaster && !self.canPublishRoomAudio { _ = self.stopLocalAudioPublishing() }
             var combined = self.remoteSpeakersCache
             if self.isRoomBroadcaster && !(self.transport is CatLiveKitTransport) {
                 let localVol = self.audioEngine.currentLocalVolume0To255
@@ -674,8 +796,10 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
     private func stopLocalAudioPublishing() -> Bool {
         isRoomBroadcaster = false
         microphoneWanted = false
+        voiceOnlyMuted = false
         mixer.setMicMuted(true)
         transport.setMicrophonePublishEnabled(false)
+        liveMusic?.reset()
         if audioEngine.bgmDecoder.isActive {
             _ = audioEngine.bgmDecoder.stop()
         }

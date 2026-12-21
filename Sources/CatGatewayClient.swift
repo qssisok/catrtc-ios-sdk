@@ -16,7 +16,7 @@ public struct CatGatewayTokenRequest: Codable, Sendable {
         roomId: String,
         scene: String = "party_voice",
         platform: String = "ios",
-        sdkVersion: String = "1.1.0",
+        sdkVersion: String = "1.2.0",
         deviceModel: String = "iPhone",
         osVersion: String = "18.0",
         preferSoundCard: Bool = false
@@ -70,9 +70,9 @@ public struct CatGatewayTelemetryRequest: Codable, Sendable {
     public let uid: String
     public let event: String
     public let role: String
-    public let muted: Bool
-    public let audioLevel: Int?
-    public let bgmPlaying: Bool
+    public internal(set) var muted: Bool
+    public internal(set) var audioLevel: Int?
+    public internal(set) var bgmPlaying: Bool
     public let rttMs: Int?
     public let jitterMs: Int?
     public let txLossPct: Double?
@@ -90,6 +90,18 @@ public struct CatGatewayTelemetryRequest: Codable, Sendable {
     public let osVersion: String
     public let networkType: String
     public internal(set) var remoteAudio: [CatRemoteAudioSample]?
+    public internal(set) var bgmState: String?
+    public internal(set) var bgmPublishing: Bool?
+    public internal(set) var bgmPositionMs: Int?
+    public internal(set) var bgmLocalVolume: Int?
+    public internal(set) var bgmPublishVolume: Int?
+    public internal(set) var earMonitoring: Bool?
+    public internal(set) var voiceEffect: String?
+    public internal(set) var reverb: String?
+    public internal(set) var requestedChannels: Int?
+    public internal(set) var playoutChannels: Int?
+    public internal(set) var channelFallback: String?
+    public internal(set) var txChannels: Int?
     public internal(set) var captureLevel: Int?
 
     public init(
@@ -164,6 +176,18 @@ public struct CatGatewayTelemetryRequest: Codable, Sendable {
         case osVersion = "os_version"
         case networkType = "network_type"
         case remoteAudio = "remote_audio"
+        case bgmState = "bgm_state"
+        case bgmPublishing = "bgm_publishing"
+        case bgmPositionMs = "bgm_position_ms"
+        case bgmLocalVolume = "bgm_local_volume"
+        case bgmPublishVolume = "bgm_publish_volume"
+        case earMonitoring = "ear_monitoring"
+        case voiceEffect = "voice_effect"
+        case reverb = "reverb"
+        case requestedChannels = "requested_channels"
+        case playoutChannels = "playout_channels"
+        case channelFallback = "channel_fallback"
+        case txChannels = "tx_channels"
         case captureLevel = "capture_level"
     }
 }
@@ -179,6 +203,7 @@ private struct GatewayTokenDataDTO: Decodable {
         let ws_url: String
         let backup_ws_url: String?
         let audio_profile: CatAudioProfile
+        let stereo_supported: Bool?
         let ice_transport_policy: String?
     }
     struct AgoraConfigDTO: Decodable {
@@ -214,7 +239,8 @@ private struct GatewayTokenDataDTO: Decodable {
             audioProfile: catrtc_config?.audio_profile ?? .musicStereo,
             encryptionKey: encryption.enabled ? encryption.key : nil,
             encryptionSalt: encryption.enabled ? encryption.salt : nil,
-            device3APolicy: device_3a_policy, routeVersion: route_version
+            device3APolicy: device_3a_policy, routeVersion: route_version,
+            stereoSupported: catrtc_config?.stereo_supported
         )
     }
 }

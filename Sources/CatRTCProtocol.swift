@@ -76,6 +76,7 @@ public struct CatRTCSessionConfig: Codable, Equatable, Sendable {
     public let encryptionSalt: String?
     public let device3APolicy: CatDevice3APolicy
     public let routeVersion: Int64?
+    public let stereoSupported: Bool?
 
     public init(
         provider: CatRTCProvider,
@@ -89,7 +90,8 @@ public struct CatRTCSessionConfig: Codable, Equatable, Sendable {
         encryptionKey: String? = nil,
         encryptionSalt: String? = nil,
         device3APolicy: CatDevice3APolicy = CatDevice3APolicy(),
-        routeVersion: Int64? = nil
+        routeVersion: Int64? = nil,
+        stereoSupported: Bool? = nil
     ) {
         self.provider = provider
         self.roomId = roomId
@@ -103,6 +105,7 @@ public struct CatRTCSessionConfig: Codable, Equatable, Sendable {
         self.encryptionSalt = encryptionSalt
         self.device3APolicy = device3APolicy
         self.routeVersion = routeVersion
+        self.stereoSupported = stereoSupported
     }
 }
 

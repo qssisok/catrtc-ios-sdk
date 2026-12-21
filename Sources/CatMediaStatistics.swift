@@ -50,26 +50,33 @@ final class CatCaptureLevel: NSObject, AudioRenderer, @unchecked Sendable {
     private var peak: Int?
     private var frames = 0
 
+    private var channels: Int?
+
     func render(pcmBuffer buffer: AVAudioPCMBuffer) {
         let count = Int(buffer.frameLength)
-        guard count > 0 else { return }
+        let channelCount = Int(buffer.format.channelCount)
+        guard count > 0, (1...2).contains(channelCount) else { return }
         let stride = buffer.stride
         var energy = 0.0
-        if let floats = buffer.floatChannelData?[0] {
-            for i in 0..<count {
-                let sample = Double(floats[i * stride])
-                energy += sample * sample
-            }
-        } else if let shorts = buffer.int16ChannelData?[0] {
-            for i in 0..<count {
-                let sample = Double(shorts[i * stride]) / 32768
-                energy += sample * sample
-            }
-        } else { return }
+        for channel in 0..<channelCount {
+            if let floats = buffer.floatChannelData?[channel] {
+                for i in 0..<count {
+                    let sample = Double(floats[i * stride])
+                    energy += sample * sample
+                }
+            } else if let shorts = buffer.int16ChannelData?[channel] {
+                for i in 0..<count {
+                    let sample = Double(shorts[i * stride]) / 32768
+                    energy += sample * sample
+                }
+            } else { return }
+        }
         guard energy.isFinite else { return }
-        let db = 10 * log10(max(1e-10, energy / Double(count)))
+        let db = 10 * log10(max(1e-10, energy / Double(count * channelCount)))
         let value = Int(max(0, min(100, (db + 60) * 100 / 60)).rounded())
         lock.lock()
+        if frames == 0 { channels = channelCount }
+        else if channels != channelCount { channels = nil }
         frames += count
         peak = max(peak ?? 0, value)
         lock.unlock()
@@ -77,10 +84,10 @@ final class CatCaptureLevel: NSObject, AudioRenderer, @unchecked Sendable {
 
     func consume() -> Int? { drain().level }
 
-    func drain() -> (frames: Int, level: Int?) {
+    func drain() -> (frames: Int, level: Int?, channels: Int?) {
         lock.lock()
-        defer { peak = nil; frames = 0; lock.unlock() }
-        return (frames, peak)
+        defer { peak = nil; frames = 0; channels = nil; lock.unlock() }
+        return (frames, peak, channels)
     }
 }
 
@@ -100,7 +107,6 @@ struct CatUplinkWatch {
 }
 
 final class CatMediaStatistics {
-    let meter = CatCaptureLevel()
     private var tx = CatRTPWindow()
     private var rx = CatRTPWindow()
     private let path = NWPathMonitor()
@@ -171,7 +177,6 @@ final class CatMediaStatistics {
         let upload = tx.measure(outbound)
         let download = rx.measure(inbound)
         let loss = feedback.compactMap { $0.fractionLost }.filter { (0...1).contains($0) }.max()
-        let level = meter.consume()
         var aec: Bool?
         if enabled {
             switch AudioManager.shared.audioProcessingState.echoCancellation.effective {
@@ -200,7 +205,7 @@ final class CatMediaStatistics {
         #endif
         return CatGatewayTelemetryRequest(
             roomId: name, uid: uid, event: event, role: broadcaster ? "broadcaster" : "audience",
-            muted: !enabled, audioLevel: enabled ? level : nil, bgmPlaying: bgm,
+            muted: !enabled, bgmPlaying: bgm,
             rttMs: ms(rtts.max() ?? feedback.compactMap { $0.roundTripTime }.max()),
             jitterMs: ms(jitter.max() ?? feedback.compactMap { $0.jitter }.max()),
             txLossPct: loss.map { $0 * 100 }, rxLossPct: download.loss,

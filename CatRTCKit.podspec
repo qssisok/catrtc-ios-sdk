@@ -1,6 +1,6 @@
 Pod::Spec.new do |s|
   s.name = 'CatRTCKit'
-  s.version = "1.1.0"
+  s.version = "1.2.0"
   s.summary = 'CatRTC voice rooms, media-mode audio and WebRTC statistics for iOS.'
   s.homepage = 'https://github.com/qssisok/catrtc-ios-sdk'
   s.license = { :type => 'MIT', :file => 'LICENSE' }
@@ -10,5 +10,5 @@ Pod::Spec.new do |s|
   s.swift_version = '5.0'
   s.source_files = 'Sources/**/*.swift'
   s.frameworks = 'Foundation', 'AVFoundation', 'CryptoKit', 'Network', 'UIKit'
-  s.dependency 'CatRTCBindingLiveKit', '= 2.21.0'
+  s.dependency 'CatRTCBindingLiveKit', '= 2.21.0.1'
 end

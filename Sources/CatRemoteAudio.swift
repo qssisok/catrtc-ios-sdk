@@ -8,10 +8,12 @@ public struct CatRemoteAudioSample: Codable, Equatable, Sendable {
     public let audioLevel: Int?
     public let muted: Bool
     public let volume: Int
+    public internal(set) var rxChannels: Int?
     enum CodingKeys: String, CodingKey {
         case uid, muted, volume
         case decodedFrames = "decoded_frames"
         case audioLevel = "audio_level"
+        case rxChannels = "rx_channels"
     }
 }
 
@@ -75,8 +77,11 @@ final class CatRemoteMeters {
         return byUID.keys.sorted().compactMap { uid -> CatRemoteAudioSample? in
             guard let group = byUID[uid] else { return nil }
             let samples = group.map { $0.meter.drain() }
-            return CatRemoteAudioSample(uid: uid, decodedFrames: samples.reduce(0) { $0 + $1.frames },
+            let channels = Set(samples.filter { $0.frames > 0 }.map { $0.channels })
+            var sample = CatRemoteAudioSample(uid: uid, decodedFrames: samples.reduce(0) { $0 + $1.frames },
                 audioLevel: samples.compactMap { $0.level }.max(), muted: prefs.isMuted(uid), volume: prefs.volume(uid))
+            sample.rxChannels = channels.count == 1 ? (channels.first ?? nil) : nil
+            return sample
         }
     }
 

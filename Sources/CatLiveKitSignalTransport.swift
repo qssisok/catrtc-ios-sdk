@@ -96,10 +96,46 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
     private var encrypted = false
     private var profile: CatAudioProfile = .voiceChat
     private var listening = CatListeningPreferences()
+    private var retryListening: (room: String, uid: String, state: CatListeningPreferences)?
+    private var routeVersion: Int64?
+    public let music = CatMusicSession()
+    #if os(iOS)
+    private let stereoMic = CatStereoMic()
+    #endif
+    private var stereoPreference = true
+    private var channels = CatChannelPolicy(profile: .voiceChat, musicEnabled: false, server: nil, capture: false)
+
+    /// Set before connecting. Changing the capture device in a live room is not supported.
+    @discardableResult public func setMusicStereoEnabled(_ enabled: Bool) -> Bool {
+        guard room == nil else { return false }
+        stereoPreference = enabled
+        return true
+    }
+
+    // This control operates inside the already-authorized publishing track.
+    // It can never enable a track or bypass an earlier full mute.
+    @discardableResult public func setMuteLocalMicIgnoreMusic(_ mute: Bool) -> Int32 {
+        guard joined, micWanted, canPublish, mayPublish?() != false else { return -5 }
+        music.muteVoice(mute)
+        return 0
+    }
+
+    private func releaseMusic() {
+        music.reset()
+        #if os(iOS)
+        stereoMic.reset()
+        #endif
+        if AudioManager.shared.capturePostProcessingDelegate as? CatMusicSession === music {
+            AudioManager.shared.capturePostProcessingDelegate = nil
+            CatAppleMusicBus.setEnabled(false)
+        }
+    }
+
     private let meters = CatRemoteMeters()
     public var onRemoteAudioSample: ((CatRemoteAudioSample) -> Void)?
     private var micTask: Task<Void, Never>?
     private var micRequest = UUID()
+    private var seatSyncID = UUID()
     private var micWanted = false
     private var grantedForMicRequest = false
     private var joined = false
@@ -138,7 +174,9 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
     public var roomName: String? { room?.name }
     public var identity: String? { room?.localParticipant.identity?.stringValue ?? sessionIdentity?.uid }
 
-    private func makeRoom(profile: CatAudioProfile, cryptor: CatFrameCryptor?) -> Room {
+    private func makeRoom(profile: CatAudioProfile, cryptor: CatFrameCryptor?, stereoSupported: Bool?) -> Room {
+        channels = CatChannelPolicy(profile: profile, musicEnabled: isVoiceRoom && stereoPreference,
+                                    server: stereoSupported, capture: CatAppleMusicBus.available)
         let encryption = cryptor.map { key -> EncryptionOptions in
             let provider = BaseKeyProvider(options: KeyProviderOptions(
                 ratchetSalt: Data(key.salt.utf8), discardFrameWhenCryptorNotReady: true,
@@ -149,7 +187,8 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
         let rate = profile == .voiceChat ? 48_000 : (profile == .studioDirect ? 192_000 : 128_000)
         let options = RoomOptions(
             defaultAudioCaptureOptions: Self.captureOptions(profile: profile, isVoiceRoom: isVoiceRoom),
-            defaultAudioPublishOptions: AudioPublishOptions(encoding: AudioEncoding(maxBitrate: rate),
+            defaultAudioPublishOptions: AudioPublishOptions(name: channels.stereo ? "catrtc-music-stereo" : nil,
+                                                            encoding: AudioEncoding(maxBitrate: rate),
                                                             dtx: profile == .voiceChat, red: true),
             encryptionOptions: encryption, reportRemoteTrackStatistics: true, singlePeerConnection: false)
         return Room(delegate: self, connectOptions: ConnectOptions(autoSubscribe: true,
@@ -158,9 +197,20 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
 
     @MainActor
     public func connect(url: String, token: String, profile: CatAudioProfile, cryptor: CatFrameCryptor?) async throws {
-        if room != nil { await disconnect() }
+        try await connect(url: url, token: token, profile: profile, cryptor: cryptor, stereoSupported: nil)
+    }
+
+    @MainActor
+    public func connect(url: String, token: String, profile: CatAudioProfile,
+                        cryptor: CatFrameCryptor?, stereoSupported: Bool?, routeVersion: Int64? = nil) async throws {
+        if room != nil {
+            let retry = retryListening
+            await disconnect()
+            retryListening = retry
+        }
+        self.routeVersion = routeVersion
         try Task.checkCancellation()
-        let next = makeRoom(profile: profile, cryptor: cryptor)
+        let next = makeRoom(profile: profile, cryptor: cryptor, stereoSupported: stereoSupported)
         self.room = next
         publishedOnConnection = false
         publisherRevoked = false
@@ -176,6 +226,10 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
             }
             joined = true
             sessionIdentity = (name, uid)
+            if let retry = retryListening, retry.room == name, retry.uid == uid {
+                listening = retry.state
+            }
+            retryListening = nil
             meters.sync(next, preferences: listening)
             for p in next.remoteParticipants.values {
                 if let id = p.identity?.stringValue { eventSink?.signalDidObserveRemoteJoin(uid: id) }
@@ -189,6 +243,10 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
 
     @MainActor
     public func disconnect() async {
+        // Keep the zero-filling processor installed while a previous publish
+        // operation or a track is still in flight.
+        music.reset()
+        retryListening = nil
         let leaving = room
         let pending = micTask
         micRequest = UUID()
@@ -201,6 +259,7 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
         stopTelemetry()
         await pending?.value
         await leaving?.disconnect()
+        if room == nil { releaseMusic() }
     }
 
     public func disconnectSync() {
@@ -243,7 +302,11 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
             DispatchQueue.main.async { self.setMicrophonePublishEnabled(enabled) }
             return
         }
-        if !enabled || !micWanted { recoveryUsed = false }
+        if !enabled || !micWanted {
+            recoveryUsed = false
+            music.setTrackEnabled(false)
+            music.muteVoice(false)
+        }
         queueMicrophone(enabled, restart: false)
     }
 
@@ -290,19 +353,34 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
                     }
                     self.grantedForMicRequest = true
                 }
-                _ = self.reporter?.meter.consume()
+                if enabled {
+                    if let other = AudioManager.shared.capturePostProcessingDelegate, (other as? CatMusicSession) !== self.music {
+                        throw NSError(domain: "CatRTC", code: CatErrorCode.audioDeviceBusy)
+                    }
+                    CatAppleMusicBus.setEnabled(self.channels.stereo)
+                    AudioManager.shared.capturePostProcessingDelegate = self.music
+                    self.music.setTrackEnabled(true)
+                }
                 #if os(iOS)
                 if enabled && self.isVoiceRoom {
-                    try? AVAudioSession.sharedInstance().setPreferredSampleRate(48_000)
+                    let session = AVAudioSession.sharedInstance()
+                    try? session.setPreferredSampleRate(48_000)
+                    if self.channels.stereo { self.stereoMic.selectIfSupported(session) }
+                    else { self.stereoMic.reset() }
                 }
                 #endif
                 let publication = try await room.localParticipant.setMicrophone(enabled: enabled)
+                #if os(iOS)
+                if !enabled { self.stereoMic.reset() }
+                #endif
+                self.music.captureRouteDidChange()
                 if enabled {
                     guard let publication, !publication.isMuted else { throw URLError(.cannotConnectToHost) }
                     self.publishedOnConnection = true
                     await publication.track?.set(reportStatistics: true)
                     #if os(iOS)
                     let session = AVAudioSession.sharedInstance()
+                    if self.channels.stereo { self.stereoMic.selectIfSupported(session) }
                     if self.isVoiceRoom, session.currentRoute.inputs.contains(where: { $0.portType == .bluetoothHFP }),
                        let builtIn = session.availableInputs?.first(where: { $0.portType == .builtInMic }) {
                         // Keep media output on supported Bluetooth headsets without using their narrowband mic.
@@ -316,6 +394,7 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
             } catch {
                 guard self.room === room, self.micRequest == request else { return }
                 self.micWanted = false
+                self.music.reset()
                 // Fail closed if the native track could not be muted.
                 if room.localParticipant.isMicrophoneEnabled() {
                     for publication in room.localParticipant.localAudioTracks {
@@ -328,11 +407,47 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
         }
     }
 
+    /// Called only after the host has received a seat decision. An idle
+    /// publisher can miss a permission update without discovering it until
+    /// the first unmute. Never open the microphone during reconciliation.
+    public func reconcileSeatPermission(_ granted: Bool) {
+        if !Thread.isMainThread {
+            DispatchQueue.main.async { [weak self] in self?.reconcileSeatPermission(granted) }
+            return
+        }
+        let sync = UUID()
+        seatSyncID = sync
+        guard isVoiceRoom, joined, !micWanted, gateway != nil, let current = room else { return }
+        let request = micRequest
+        Task { @MainActor [weak self, weak current] in
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            guard let self, let current, self.room === current, self.joined,
+                  self.micRequest == request, self.seatSyncID == sync, !self.micWanted,
+                  self.canPublish != granted else { return }
+            let previous = self.micTask
+            self.micTask = Task { @MainActor [weak self, weak current] in
+                await previous?.value
+                guard let self, let current, self.room === current, self.joined,
+                      self.micRequest == request, self.seatSyncID == sync,
+                      !self.micWanted, self.canPublish != granted else { return }
+                do {
+                    try await self.recoverPublisher(from: current, request: request, stalled: false,
+                                                    idleSeat: (sync, granted))
+                } catch {
+                    guard self.micRequest == request, self.seatSyncID == sync,
+                          !(error is CancellationError) else { return }
+                    self.onMicrophoneFailure?(error.localizedDescription)
+                }
+            }
+        }
+    }
+
     // The SFU can have a grant while the local participant still has its
     // audience permissions. Re-read the authoritative seat without writing it.
     @MainActor
-    private func recoverPublisher(from previous: Room, request: UUID, stalled: Bool) async throws {
-        guard let gateway, let id = sessionIdentity, let url = previous.url else { throw URLError(.badURL) }
+    private func recoverPublisher(from previous: Room, request: UUID, stalled: Bool,
+                                  idleSeat: (id: UUID, granted: Bool)? = nil) async throws {
+        guard let gateway, let id = sessionIdentity, let oldURL = previous.url else { throw URLError(.badURL) }
         if stalled {
             // Stop capture before waiting for the gateway, even on a slow link.
             _ = try await previous.localParticipant.setMicrophone(enabled: false)
@@ -345,16 +460,26 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
         let query = CatGatewayTokenRequest(roomId: id.room, platform: platform, deviceModel: device,
                                            osVersion: system, preferSoundCard: profile == .studioDirect)
         let cfg = try await gateway.fetchJoinSession(uid: id.uid, request: query)
-        guard room === previous, joined, micRequest == request, micWanted,
-              mayPublish?() != false, cfg.provider == .catrtc, cfg.uid == id.uid,
-              cfg.roomId == id.room, !cfg.token.isEmpty else { throw CancellationError() }
-        if !stalled && !publisherRevoked && canPublish { return }
+        guard room === previous, joined, micRequest == request, cfg.provider == .catrtc,
+              cfg.uid == id.uid, cfg.roomId == id.room, !cfg.token.isEmpty else { throw CancellationError() }
+        guard routeVersion.map({ (cfg.routeVersion ?? -1) >= $0 }) ?? true,
+              let primary = cfg.wsUrl, !primary.isEmpty else { throw URLError(.badServerResponse) }
+        // Keke translates a loopback address for physical devices. A fresh
+        // remote authority must never be replaced by an unrelated prior node.
+        let local = URL(string: primary)?.host.map { ["127.0.0.1", "localhost", "::1", "[::1]"].contains($0) } ?? false
+        let url = (local || oldURL == cfg.backupWsUrl) ? oldURL : primary
+        if let idleSeat {
+            guard !micWanted, seatSyncID == idleSeat.id, canPublish != idleSeat.granted else { return }
+        } else {
+            guard micWanted, mayPublish?() != false else { throw CancellationError() }
+            if !stalled && !publisherRevoked && canPublish { return }
+        }
         guard (cfg.encryptionKey != nil) == encrypted else { throw URLError(.badServerResponse) }
         let key = try cfg.encryptionKey.map { passphrase -> CatFrameCryptor in
             guard !passphrase.isEmpty, let salt = cfg.encryptionSalt else { throw URLError(.badServerResponse) }
             return try CatFrameCryptor(passphrase: passphrase, salt: salt)
         }
-        let replacement = makeRoom(profile: cfg.audioProfile, cryptor: key)
+        let replacement = makeRoom(profile: cfg.audioProfile, cryptor: key, stereoSupported: cfg.stereoSupported)
         grantedForMicRequest = false
         room = replacement
         publishedOnConnection = false
@@ -367,15 +492,18 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
                   replacement.name == id.room, replacement.localParticipant.identity?.stringValue == id.uid else {
                 throw URLError(.badServerResponse)
             }
+            routeVersion = cfg.routeVersion
             profile = cfg.audioProfile
             token = cfg.token
             meters.sync(replacement, preferences: listening, reapply: true)
         } catch {
             guard room === replacement else { return }
             joined = false
+            music.reset()
             stopTelemetry()
             await replacement.disconnect()
             guard room === replacement else { return }
+            releaseMusic()
             room = nil
             eventSink?.signalDidDisconnectUnexpectedly(code: CatErrorCode.iceMediaFailed,
                                                         detail: "CatRTC media recovery failed")
@@ -390,7 +518,6 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
         reporter = metrics
         self.gateway = gateway
         self.activity = activity
-        AudioManager.shared.add(localAudioRenderer: metrics.meter)
         report("join")
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.report("stats") }
         RunLoop.main.add(timer, forMode: .common)
@@ -403,7 +530,16 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
                                                broadcaster: activity.broadcaster, bgm: activity.bgm) else { return }
         meters.sync(room, preferences: listening)
         let tracks = meters.take(listening)
-        snapshot.captureLevel = snapshot.audioLevel
+        music.measure(&snapshot, publishing: canPublish && isPublishing)
+        snapshot.requestedChannels = channels.requested
+        snapshot.channelFallback = channels.fallback(observed: snapshot.txChannels)
+        #if os(iOS)
+        let session = AVAudioSession.sharedInstance()
+        if tracks.contains(where: { $0.decodedFrames > 0 }), !session.currentRoute.outputs.isEmpty,
+           (1...2).contains(session.outputNumberOfChannels) {
+            snapshot.playoutChannels = session.outputNumberOfChannels
+        }
+        #endif
         if !tracks.isEmpty { snapshot.remoteAudio = Array(tracks.prefix(64)) }
         enqueue(snapshot)
         for track in tracks { onRemoteAudioSample?(track) }
@@ -439,7 +575,6 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
         meters.clear()
         telemetryTimer?.invalidate()
         telemetryTimer = nil
-        if let reporter { AudioManager.shared.remove(localAudioRenderer: reporter.meter) }
         if let id = sessionIdentity, reporter != nil {
             enqueue(CatGatewayTelemetryRequest(roomId: id.room, uid: id.uid, event: "leave"))
         }
@@ -493,6 +628,7 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
         guard participant === room.localParticipant, !permissions.canPublish else { return }
         deliver(room) { session in
             if session.publishedOnConnection { session.publisherRevoked = true }
+            if session.publishedOnConnection && !session.canPublish { session.music.reset() }
             // An initial audience permission update can arrive after the user has
             // requested a seat. Only an existing grant can be revoked.
             guard session.micWanted, session.grantedForMicRequest, !session.canPublish else { return }
@@ -511,6 +647,10 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
 
     public func room(_ room: Room, didDisconnectWithError error: LiveKitError?) {
         deliver(room) { session in
+            if let id = session.sessionIdentity {
+                session.retryListening = (id.room, id.uid, session.listening)
+            }
+            session.releaseMusic()
             session.joined = false
             session.stopTelemetry()
             session.eventSink?.signalDidDisconnectUnexpectedly(code: CatErrorCode.iceMediaFailed,

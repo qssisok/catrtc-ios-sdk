@@ -1,0 +1,151 @@
+--- a/modules/audio_device/audio_engine_device.mm
++++ b/modules/audio_device/audio_engine_device.mm
+@@ -46,6 +46,22 @@
+ #if TARGET_OS_OSX
+ #import "./mac/audio_device_utils_mac.h"
+ #endif
++
++#include <atomic>
++
++// The owner of LiveKit's unique capture processor opts in before enabling the
++// input. The Apple session, device and recording permissions stay with WebRTC.
++static std::atomic<bool> catrtc_music_capture{false};
++
++@interface CatRTCStereoCaptureV1 : NSObject
+++ (void)setMusicCapture:(NSNumber*)enabled;
++@end
++
++@implementation CatRTCStereoCaptureV1
+++ (void)setMusicCapture:(NSNumber*)enabled {
++  catrtc_music_capture.store(enabled.boolValue, std::memory_order_relaxed);
++}
++@end
+
+ namespace webrtc {
+
+@@ -2533,7 +2549,8 @@
+     AVAudioFormat* engine_output_format = [[AVAudioFormat alloc]
+         initWithCommonFormat:output_node_format.commonFormat  // Usually float32
+                   sampleRate:output_node_format.sampleRate
+-                    channels:1
++                    channels:(!state.next.voice_processing_enabled &&
++                              output_node_format.channelCount == 2 ? 2 : 1)
+                  interleaved:output_node_format.interleaved];
+
+     audio_device_buffer_->SetPlayoutSampleRate(engine_output_format.sampleRate);
+@@ -2550,18 +2567,23 @@
+     AVAudioFormat* rtc_output_format =
+         [[AVAudioFormat alloc] initWithCommonFormat:AVAudioPCMFormatInt16
+                                          sampleRate:engine_output_format.sampleRate
+-                                           channels:1
++                                           channels:engine_output_format.channelCount
+                                         interleaved:YES];
+
++    const size_t render_channels = rtc_output_format.channelCount;
+     AVAudioSourceNodeRenderBlock source_block =
+         ^OSStatus(BOOL* isSilence, const AudioTimeStamp* timestamp, AVAudioFrameCount frameCount,
+                   AudioBufferList* outputData) {
+           RTC_DCHECK(outputData->mNumberBuffers == 1);
+
++          if (outputData->mNumberBuffers != 1 ||
++              outputData->mBuffers[0].mDataByteSize < frameCount * render_channels * sizeof(int16_t)) {
++            return kAudio_ParamError;
++          }
+           int16_t* dest_buffer = (int16_t*)outputData->mBuffers[0].mData;
+
+           fine_audio_buffer_->GetPlayoutData(
+-              webrtc::ArrayView<int16_t>(static_cast<int16_t*>(dest_buffer), frameCount),
++              webrtc::ArrayView<int16_t>(dest_buffer, frameCount * render_channels),
+               kFixedPlayoutDelayEstimate);
+
+           return noErr;
+@@ -2685,16 +2707,26 @@
+
+     // When VoiceProcessingIO is enabled, channels must be reduced from Mac's default 9 channels
+     // to 2 or lower.
++    const bool music = !state.next.voice_processing_enabled &&
++        catrtc_music_capture.load(std::memory_order_relaxed);
++    const AVAudioChannelCount capture_channels = music ? 2 : 1;
+     AVAudioFormat* engine_input_format = [[AVAudioFormat alloc]
+         initWithCommonFormat:input_node_format.commonFormat  // Usually float32
+                   sampleRate:input_node_format.sampleRate
+-                    channels:1
++                    channels:(music && input_node_format.channelCount >= 2 ? 2 : 1)
+                  interleaved:input_node_format.interleaved];
+
++    // The mixer can center one microphone without collapsing the independent
++    // left/right music bus mixed by the post-processor after WebRTC AEC.
++    AVAudioFormat* sink_format = [[AVAudioFormat alloc]
++        initWithCommonFormat:engine_input_format.commonFormat
++                  sampleRate:engine_input_format.sampleRate
++                    channels:capture_channels
++                 interleaved:engine_input_format.interleaved];
+     AVAudioFormat* rtc_input_format =
+         [[AVAudioFormat alloc] initWithCommonFormat:AVAudioPCMFormatInt16
+                                          sampleRate:engine_input_format.sampleRate
+-                                           channels:1
++                                           channels:capture_channels
+                                         interleaved:YES];
+
+     audio_device_buffer_->SetRecordingSampleRate(rtc_input_format.sampleRate);
+@@ -2710,7 +2742,7 @@
+
+     // Prepare Float32 -> Int16 converter.
+     if (converter_ref_ == nullptr) {
+-      OSStatus err = AudioConverterNew(engine_input_format.streamDescription,
++      OSStatus err = AudioConverterNew(sink_format.streamDescription,
+                                        rtc_input_format.streamDescription, &converter_ref_);
+       if (err != noErr) {
+         LOGE() << "Failed to create audio converter, error: " << err;
+@@ -2743,28 +2775,23 @@
+     AVAudioSinkNodeReceiverBlock sink_block =
+         ^OSStatus(const AudioTimeStamp* timestamp, AVAudioFrameCount frameCount,
+                   const AudioBufferList* inputData) {
+-          RTC_DCHECK(inputData->mNumberBuffers == 1);
+-
+-          AudioBufferList* converter_buffer_abl =
+-              const_cast<AudioBufferList*>(converter_buffer_.audioBufferList);
+-          RTC_DCHECK(converter_buffer_abl->mNumberBuffers == inputData->mNumberBuffers);
+-
+-          // Fails for conversions where there is a variation between the input and output data
+-          // buffer sizes.
+-          converter_buffer_abl->mBuffers[0].mDataByteSize = inputData->mBuffers[0].mDataByteSize;
+-
+-          RTC_DCHECK(converter_buffer_abl->mBuffers[0].mDataByteSize ==
+-                     inputData->mBuffers[0].mDataByteSize);
+-
+-          OSStatus err = AudioConverterConvertComplexBuffer(converter_ref_, frameCount, inputData,
+-                                                            converter_buffer_abl);
+-          RTC_DCHECK(err == noErr);
+-
+-          const int16_t* rtc_buffer = (int16_t*)converter_buffer_abl->mBuffers[0].mData;  // Float32
++          if (frameCount == 0) return noErr;
++          if (frameCount > converter_buffer_.frameCapacity) return kAudio_ParamError;
++          // AVAudioEngine can deliver two non-interleaved float planes. The
++          // converter writes one interleaved S16 buffer, sized in bytes.
++          AudioBufferList* output = converter_buffer_.mutableAudioBufferList;
++          const UInt32 bytes = frameCount * capture_channels * sizeof(int16_t);
++          output->mBuffers[0].mDataByteSize = bytes;
++          OSStatus err = AudioConverterConvertComplexBuffer(converter_ref_, frameCount,
++                                                           inputData, output);
++          if (err != noErr) return err;
++          if (output->mBuffers[0].mDataByteSize != bytes) return kAudio_ParamError;
++          const int16_t* rtc_buffer = static_cast<const int16_t*>(output->mBuffers[0].mData);
+           const int64_t capture_time_ns = timestamp->mHostTime * machTickUnitsToNanoseconds_;
+
+           fine_audio_buffer_->DeliverRecordedData(
+-              webrtc::ArrayView<const int16_t>(rtc_buffer, frameCount), kFixedRecordDelayEstimate,
++              webrtc::ArrayView<const int16_t>(rtc_buffer, frameCount * capture_channels),
++              kFixedRecordDelayEstimate,
+               capture_time_ns);
+
+           return noErr;
+@@ -2821,7 +2848,7 @@
+     });
+
+     @try {
+-      [engine_device_ connect:input_mixer_node_ to:sink_node_ format:engine_input_format];
++      [engine_device_ connect:input_mixer_node_ to:sink_node_ format:sink_format];
+     } @catch (NSException* exception) {
+       LOGE() << "Failed to connect input mixer to sink node: " << exception.reason.UTF8String;
+       return rollback(kAudioEngineDeviceFormatError);
