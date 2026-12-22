@@ -1,0 +1,45 @@
+{
+  "@id": "https://qssisok.github.io/catrtc-ios-sdk/nuget/registration/keke.catrtc.net/metadata-1.6.0.json",
+  "@type": "PackageDetails",
+  "id": "Keke.CatRTC.Net",
+  "version": "1.6.0",
+  "authors": "Keke Audio Team",
+  "description": "CatRTC Windows voice rooms with WASAPI shared media audio, encrypted LiveKit tracks, seat controls and WebRTC statistics.",
+  "tags": [
+    "rtc",
+    "webrtc",
+    "audio",
+    "opus",
+    "asio",
+    "wasapi",
+    "livekit",
+    "catrtc"
+  ],
+  "licenseExpression": "MIT",
+  "licenseUrl": "https://licenses.nuget.org/MIT",
+  "listed": true,
+  "packageContent": "https://qssisok.github.io/catrtc-ios-sdk/nuget/flat/keke.catrtc.net/1.6.0/keke.catrtc.net.1.6.0.nupkg",
+  "dependencyGroups": [
+    {
+      "targetFramework": "net8.0-windows10.0.20348",
+      "dependencies": [
+        {
+          "id": "Livekit.Rtc.Dotnet",
+          "range": "[0.1.8, )"
+        },
+        {
+          "id": "NAudio",
+          "range": "[2.2.1, )"
+        },
+        {
+          "id": "NAudio.Asio",
+          "range": "[2.2.1, )"
+        },
+        {
+          "id": "NAudio.Wasapi",
+          "range": "[2.2.1, )"
+        }
+      ]
+    }
+  ]
+}
