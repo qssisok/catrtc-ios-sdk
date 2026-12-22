@@ -229,6 +229,41 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
 
     // MARK: - CatRTCEngineProtocol 实现
 
+    /// Exchange the host's short-lived ticket and join the logical room in media mode.
+    @MainActor
+    public func joinRoom(roomID: String, completion: @escaping (Int) -> Void) {
+        guard let gatewayClient, gatewayClient.appID != nil, activeSessionConfig == nil,
+              teardownToken == nil else { completion(CatErrorCode.engineUninitialized); return }
+        let attempt = UUID()
+        connectionID = attempt
+        Task { @MainActor [weak self] in
+            do {
+                let config = try await gatewayClient.fetchJoinSession(roomID: roomID)
+                guard let self, self.connectionID == attempt else {
+                    completion(CatErrorCode.routeSuperseded)
+                    return
+                }
+                self.joinRoomAudio(config: config, completion: completion)
+            } catch {
+                completion(CatErrorCode.tokenExpired)
+            }
+        }
+    }
+
+    /// Use this in catRtcTokenPrivilegeWillExpire. A departed or replaced session stays closed.
+    @MainActor
+    public func renewToken() async throws {
+        guard let gatewayClient, gatewayClient.appID != nil, let previous = activeSessionConfig,
+              isConnected, !reconnecting else { throw URLError(.notConnectedToInternet) }
+        let attempt = connectionID
+        let token = currentToken
+        let fresh = try await gatewayClient.fetchJoinSession(uid: previous.uid, request: rejoinRequest(previous))
+        guard attempt == connectionID, currentToken == token, isConnected, !reconnecting,
+              previous.routeVersion == fresh.routeVersion, previous.mediaRoomID == fresh.mediaRoomID,
+              previous.matchesMediaToken(fresh.token) else { throw URLError(.cancelled) }
+        refreshAuthInfo(token: fresh.token)
+    }
+
     public func joinAudio(config: CatRTCSessionConfig, completion: @escaping (Int) -> Void) {
         joinInternal(config: config, is1v1Communication: true, completion: completion)
     }
@@ -238,7 +273,7 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
     }
 
     public func refreshAuthInfo(token: String) {
-        guard !token.isEmpty else { return }
+        guard !token.isEmpty, activeSessionConfig?.matchesMediaToken(token) != false else { return }
         currentToken = token
         transport.updateToken(token)
         scheduleTokenExpiryReminder(token: token)
@@ -541,6 +576,7 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
                         throw URLError(.badServerResponse)
                     }
                     guard fresh.roomId == cfg.roomId, fresh.uid == cfg.uid, !fresh.token.isEmpty,
+                          fresh.appID == cfg.appID, fresh.mediaRoomID == cfg.mediaRoomID,
                           (fresh.routeVersion ?? 0) >= floor, fresh.routeVersion.map({ $0 > 0 }) ?? true
                     else { throw URLError(.badServerResponse) }
                     if fresh.provider != .catrtc {
@@ -565,7 +601,7 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
                     token = fresh.token
                 }
                 try await self.connectWithBackupFallback(
-                    primaryURL: session.wsUrl ?? "",
+                    sessionConfig: session, primaryURL: session.wsUrl ?? "",
                     backupURL: session.backupWsUrl ?? "",
                     token: token,
                     profile: session.audioProfile,
@@ -611,6 +647,10 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
     }
 
     private func joinInternal(config: CatRTCSessionConfig, is1v1Communication: Bool, completion: @escaping (Int) -> Void) {
+        guard gatewayClient?.owns(config) != false, config.matchesMediaToken(config.token) else {
+            completion(CatErrorCode.tokenExpired)
+            return
+        }
         guard teardownToken == nil else {
             completion(CatErrorCode.engineUninitialized)
             return
@@ -663,7 +703,7 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
             guard let self, self.connectionID == attempt, !Task.isCancelled else { return }
             do {
                 try await self.connectWithBackupFallback(
-                    primaryURL: primaryURL,
+                    sessionConfig: config, primaryURL: primaryURL,
                     backupURL: backupURL,
                     token: config.token,
                     profile: config.audioProfile,
@@ -719,7 +759,7 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
     }
 
     private func connectWithBackupFallback(
-        primaryURL: String,
+        sessionConfig: CatRTCSessionConfig, primaryURL: String,
         backupURL: String,
         token: String,
         profile: CatAudioProfile,
@@ -731,7 +771,7 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
             if let live = transport as? CatLiveKitTransport {
                 live.nextCall = self.quality
                 try await live.connect(url: url, token: token, profile: profile, cryptor: cryptor,
-                                       stereoSupported: stereoSupported, routeVersion: routeVersion)
+                                       stereoSupported: stereoSupported, routeVersion: routeVersion, sessionConfig: sessionConfig)
             } else {
                 try await transport.connect(url: url, token: token, profile: profile, cryptor: cryptor)
             }
@@ -856,7 +896,7 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
 public final class CatRTCDualEngineRouter {
     private let catEngine: CatRTCEngineProtocol
     private let agoraEngine: CatRTCEngineProtocol
-    private var identity: (room: String, uid: String)?
+    private var identity: (room: String, uid: String, app: String?, media: String?)?
     private var version: Int64?
     private var generation = UUID()
     public private(set) var activeProvider: CatRTCProvider = .catrtc
@@ -871,14 +911,15 @@ public final class CatRTCDualEngineRouter {
     }
 
     private func accept(_ session: CatRTCSessionConfig, switching: Bool) -> UUID? {
-        let sameRoom = identity?.room == session.roomId && identity?.uid == session.uid
+        let sameRoom = identity?.room == session.roomId && identity?.uid == session.uid &&
+            identity?.app == session.appID && identity?.media == session.mediaRoomID
         guard !switching || sameRoom, session.routeVersion.map({ $0 > 0 }) ?? true else { return nil }
         if sameRoom, let current = version {
             guard let next = session.routeVersion,
                   next > current || (!switching && next == current && session.provider == activeProvider)
             else { return nil }
         }
-        identity = (session.roomId, session.uid)
+        identity = (session.roomId, session.uid, session.appID, session.mediaRoomID)
         version = session.routeVersion
         generation = UUID()
         return generation

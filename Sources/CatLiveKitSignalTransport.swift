@@ -17,10 +17,34 @@ public final class CatTokenExpiryMonitor {
 
     public init() {}
 
+    // Decode untrusted hints only to reject a stale or mismatched session.
+    // The gateway and SFU verify authenticity and publishing rights.
+    private struct SessionClaims: Decodable {
+        struct Grant: Decodable { let room: String; let roomJoin: Bool }
+        let app_id: String
+        let room_id: String
+        let sub: String
+        let exp: Int64
+        let video: Grant
+    }
+
+    static func matches(_ jwt: String, app: String?, room: String, uid: String, physical: String? = nil) -> Bool {
+        guard let app, let data = claimData(jwt), let c = try? JSONDecoder().decode(SessionClaims.self, from: data),
+              c.app_id == app, c.room_id == room, c.sub == uid, c.exp > Int64(Date().timeIntervalSince1970),
+              c.video.roomJoin, !c.video.room.isEmpty else { return false }
+        return physical == nil || physical == c.video.room
+    }
+
     /// 从 JWT 字符串提取 `exp` Unix 时间戳（秒）。
     public static func parseExpirationUnix(from jwt: String) -> TimeInterval? {
-        let parts = jwt.split(separator: ".")
-        guard parts.count == 3 else { return nil }
+        guard let data = claimData(jwt),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        return (obj["exp"] as? NSNumber)?.doubleValue
+    }
+
+    private static func claimData(_ jwt: String) -> Data? {
+        let parts = jwt.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 3, parts.allSatisfy({ !$0.isEmpty }) else { return nil }
         var b64 = String(parts[1])
             .replacingOccurrences(of: "-", with: "+")
             .replacingOccurrences(of: "_", with: "/")
@@ -28,14 +52,7 @@ public final class CatTokenExpiryMonitor {
         if remainder > 0 {
             b64.append(String(repeating: "=", count: 4 - remainder))
         }
-        guard let data = Data(base64Encoded: b64),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return nil
-        }
-        if let expNum = obj["exp"] as? NSNumber {
-            return expNum.doubleValue
-        }
-        return nil
+        return Data(base64Encoded: b64)
     }
 
     public func schedule(
@@ -67,6 +84,14 @@ public final class CatTokenExpiryMonitor {
 
     deinit {
         cancel()
+    }
+}
+
+extension CatRTCSessionConfig {
+    func matchesMediaToken(_ jwt: String) -> Bool {
+        guard appID != nil else { return mediaRoomID == nil && !jwt.isEmpty }
+        return mediaRoomID != nil && provider == .catrtc &&
+            CatTokenExpiryMonitor.matches(jwt, app: appID, room: roomId, uid: uid, physical: mediaRoomID)
     }
 }
 
@@ -189,7 +214,7 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
 
     public var canPublish: Bool { room?.localParticipant.permissions.canPublish == true }
     public var isPublishing: Bool { room?.localParticipant.isMicrophoneEnabled() == true }
-    public var roomName: String? { room?.name }
+    public var roomName: String? { sessionIdentity?.room ?? room?.name }
     public var identity: String? { room?.localParticipant.identity?.stringValue ?? sessionIdentity?.uid }
 
     private func makeRoom(profile: CatAudioProfile, cryptor: CatFrameCryptor?, stereoSupported: Bool?) -> Room {
@@ -227,7 +252,8 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
 
     @MainActor
     public func connect(url: String, token: String, profile: CatAudioProfile,
-                        cryptor: CatFrameCryptor?, stereoSupported: Bool?, routeVersion: Int64? = nil) async throws {
+                        cryptor: CatFrameCryptor?, stereoSupported: Bool?, routeVersion: Int64? = nil,
+                        sessionConfig: CatRTCSessionConfig? = nil) async throws {
         let session = nextCall ?? CatCallQuality()
         nextCall = nil
         if room != nil {
@@ -255,12 +281,16 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
                   let name = next.name, let uid = next.localParticipant.identity?.stringValue else {
                 throw CancellationError()
             }
+            if let sessionConfig, sessionConfig.signalRoom != name || sessionConfig.uid != uid {
+                throw URLError(.badServerResponse)
+            }
+            let logical = sessionConfig?.roomId ?? name
             joined = true
             connectedURL = url
             call.connected()
-            sessionIdentity = (name, uid)
+            sessionIdentity = (logical, uid)
             startAudioFeedback()
-            if let retry = retryListening, retry.room == name, retry.uid == uid {
+            if let retry = retryListening, retry.room == logical, retry.uid == uid {
                 listening = retry.state
             }
             retryListening = nil
@@ -595,7 +625,7 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
         do {
             try await replacement.connect(url: url, token: cfg.token)
             guard room === replacement, replacement.connectionState == .connected,
-                  replacement.name == id.room, replacement.localParticipant.identity?.stringValue == id.uid else {
+                  replacement.name == cfg.signalRoom, replacement.localParticipant.identity?.stringValue == id.uid else {
                 throw URLError(.badServerResponse)
             }
             call.connected()
@@ -639,7 +669,7 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
     private func report(_ event: String) {
         let status = activity?()
         guard let room, room.connectionState == .connected,
-              var snapshot = reporter?.sample(room: room, profile: profile, event: event,
+              var snapshot = reporter?.sample(room: room, logicalRoom: sessionIdentity?.room, profile: profile, event: event,
                                                broadcaster: status?.broadcaster ?? false,
                                                bgm: status?.bgm ?? false) else { return }
         guard gateway != nil else { return }

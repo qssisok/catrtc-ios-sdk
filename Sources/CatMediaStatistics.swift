@@ -159,7 +159,7 @@ final class CatMediaStatistics {
         return Int((seconds * 1000).rounded())
     }
 
-    func sample(room: Room, profile: CatAudioProfile, event: String, broadcaster: Bool, bgm: Bool) -> CatGatewayTelemetryRequest? {
+    func sample(room: Room, logicalRoom: String? = nil, profile: CatAudioProfile, event: String, broadcaster: Bool, bgm: Bool) -> CatGatewayTelemetryRequest? {
         guard let name = room.name, let uid = room.localParticipant.identity?.stringValue else { return nil }
         let enabled = room.localParticipant.isMicrophoneEnabled()
         let local = room.localParticipant.localAudioTracks.filter { $0.source == .microphone && !$0.isMuted }
@@ -238,7 +238,7 @@ final class CatMediaStatistics {
         let platform = "macos"
         #endif
         var snapshot = CatGatewayTelemetryRequest(
-            roomId: name, uid: uid, event: event, role: broadcaster ? "broadcaster" : "audience",
+            roomId: logicalRoom ?? name, uid: uid, event: event, role: broadcaster ? "broadcaster" : "audience",
             muted: !enabled, bgmPlaying: bgm,
             rttMs: ms(rtts.max() ?? report?.roundTripTime),
             jitterMs: ms(jitter.max() ?? report?.jitter),

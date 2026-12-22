@@ -77,6 +77,9 @@ public struct CatRTCSessionConfig: Codable, Equatable, Sendable {
     public let device3APolicy: CatDevice3APolicy
     public let region: String?
     public let nodeID: String?
+    public let appID: String?
+    public let mediaRoomID: String?
+    var signalRoom: String { mediaRoomID ?? roomId }
     public let routeVersion: Int64?
     public let stereoSupported: Bool?
 
@@ -95,7 +98,9 @@ public struct CatRTCSessionConfig: Codable, Equatable, Sendable {
         routeVersion: Int64? = nil,
         stereoSupported: Bool? = nil,
         region: String? = nil,
-        nodeID: String? = nil
+        nodeID: String? = nil,
+        appID: String? = nil,
+        mediaRoomID: String? = nil
     ) {
         self.provider = provider
         self.roomId = roomId
@@ -110,6 +115,8 @@ public struct CatRTCSessionConfig: Codable, Equatable, Sendable {
         self.device3APolicy = device3APolicy
         self.region = region
         self.nodeID = nodeID
+        self.appID = appID
+        self.mediaRoomID = mediaRoomID
         self.routeVersion = routeVersion
         self.stereoSupported = stereoSupported
     }
