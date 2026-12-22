@@ -3,6 +3,21 @@ import XCTest
 @testable import CatRTCKit
 
 final class AdaptationTests: XCTestCase {
+    func testSingleConnectionIsScopedToEncryptedVoiceRooms() throws {
+        let key = try CatFrameCryptor(passphrase: "unit-test-secret", salt: "test-room")
+        for voiceRoom in [true, false] {
+            for encrypted in [true, false] {
+                let options = CatLiveKitTransport.roomOptions(profile: .musicStereo,
+                    isVoiceRoom: voiceRoom, stereo: true, cryptor: encrypted ? key : nil)
+                XCTAssertEqual(options.singlePeerConnection, voiceRoom && encrypted)
+                XCTAssertEqual(options.encryptionOptions != nil, encrypted)
+                XCTAssertTrue(options.reportRemoteTrackStatistics)
+                XCTAssertEqual(options.defaultAudioPublishOptions.red, !encrypted)
+                XCTAssertEqual(options.defaultAudioPublishOptions.encoding?.maxBitrate, 128_000)
+            }
+        }
+    }
+
     func testEncryptedOpusKeepsMusicAndAvoidsRedundantPayloads() {
         let music = CatLiveKitTransport.publishOptions(profile: .musicStereo, stereo: true, encrypted: true)
         XCTAssertEqual(music.name, "catrtc-music-stereo")
@@ -14,6 +29,40 @@ final class AdaptationTests: XCTestCase {
         XCTAssertTrue(voice.dtx)
         XCTAssertFalse(voice.red)
         XCTAssertTrue(CatLiveKitTransport.publishOptions(profile: .musicStereo, stereo: true, encrypted: false).red)
+    }
+
+    func testRetryPressureWhenRTCPReportsNoLoss() {
+        var p = CatAudioBudget()
+        func step(_ n: UInt64, _ retry: Double?) -> Int {
+            let t = Double(n) * 1e6
+            _ = p.observe(timestamp: t, sequence: n, loss: 0, rtt: 0.02, localTime: t,
+                          sent: 100, resent: retry)
+            return p.kbps(.musicStereo)
+        }
+        XCTAssertEqual(step(1, 25), 128)
+        XCTAssertEqual(step(1, 25), 128)
+        XCTAssertEqual(step(2, 18), 96)
+        XCTAssertEqual(step(3, 30), 96)
+        XCTAssertEqual(step(4, 25), 64)
+        for i in 5...11 { XCTAssertEqual(step(UInt64(i), 8), 64) }
+        for i in 12...16 { XCTAssertEqual(step(UInt64(i), 7), 64) }
+        XCTAssertEqual(step(17, 0), 96)
+        for i in 18...24 { XCTAssertEqual(step(UInt64(i), 12), 96) }
+        for i in 25...29 { XCTAssertEqual(step(UInt64(i), nil), 96) }
+        XCTAssertEqual(step(30, nil), 128)
+    }
+
+    func testMutedAndStaleCountersCannotForceRetryBudget() {
+        var p = CatAudioBudget()
+        for (t, sent, retry) in [(1.0, 10.0, 9.0), (2, 100, 101), (3, 100, -1)] {
+            XCTAssertFalse(p.observe(timestamp: nil, sequence: nil, loss: nil, rtt: nil,
+                                     localTime: t, sent: sent, resent: retry))
+        }
+        for t in [1e6, 8e6] {
+            XCTAssertTrue(p.observe(timestamp: nil, sequence: nil, loss: nil, rtt: nil,
+                                    localTime: t, sent: 100, resent: 35))
+            XCTAssertEqual(p.level, .good)
+        }
     }
 
     func testBurstAndRecoveryUseDistinctReports() {

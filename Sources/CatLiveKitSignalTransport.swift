@@ -195,6 +195,14 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
     private func makeRoom(profile: CatAudioProfile, cryptor: CatFrameCryptor?, stereoSupported: Bool?) -> Room {
         channels = CatChannelPolicy(profile: profile, musicEnabled: isVoiceRoom && stereoPreference,
                                     server: stereoSupported, capture: CatAppleMusicBus.available)
+        let options = Self.roomOptions(profile: profile, isVoiceRoom: isVoiceRoom,
+                                       stereo: channels.stereo, cryptor: cryptor)
+        return Room(delegate: self, connectOptions: ConnectOptions(autoSubscribe: true,
+            socketConnectTimeoutInterval: timeout), roomOptions: options)
+    }
+
+    static func roomOptions(profile: CatAudioProfile, isVoiceRoom: Bool,
+                            stereo: Bool, cryptor: CatFrameCryptor?) -> RoomOptions {
         let encryption = cryptor.map { key -> EncryptionOptions in
             let provider = BaseKeyProvider(options: KeyProviderOptions(
                 ratchetSalt: Data(key.salt.utf8), discardFrameWhenCryptorNotReady: true,
@@ -202,13 +210,14 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
             provider.setKey(key: key.passphrase)
             return EncryptionOptions(keyProvider: provider)
         }
-        let options = RoomOptions(
+        // LiveKit Swift 2.21 advertises plain Opus NACK on send-only m-lines
+        // in single-PC mode. Encrypted voice rooms cannot rely on RED.
+        return RoomOptions(
             defaultAudioCaptureOptions: Self.captureOptions(profile: profile, isVoiceRoom: isVoiceRoom),
-            defaultAudioPublishOptions: Self.publishOptions(profile: profile, stereo: channels.stereo,
+            defaultAudioPublishOptions: Self.publishOptions(profile: profile, stereo: stereo,
                                                             encrypted: encryption != nil),
-            encryptionOptions: encryption, reportRemoteTrackStatistics: true, singlePeerConnection: false)
-        return Room(delegate: self, connectOptions: ConnectOptions(autoSubscribe: true,
-            socketConnectTimeoutInterval: timeout), roomOptions: options)
+            encryptionOptions: encryption, reportRemoteTrackStatistics: true,
+            singlePeerConnection: isVoiceRoom && encryption != nil)
     }
 
     @MainActor

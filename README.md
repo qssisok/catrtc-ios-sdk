@@ -4,11 +4,11 @@
 
 | 平台 | 版本与安装方式 | 当前能力 |
 | --- | --- | --- |
-| iOS 15+ | CatRTCKit 1.5.0 · CocoaPods / SwiftPM | 媒体音、双声道伴奏、同一音轨动态调码率与残余回声处理 |
-| Android 8+ | [Maven / AAR](https://github.com/qssisok/catrtc-android-sdk) 1.5.0 | 媒体音、双讲回声消除、语音降噪与弱网恢复 |
-| Windows x64 | [NuGet](https://github.com/qssisok/catrtc-windows-sdk) 1.5.0 | .NET 8、WASAPI 共享媒体音、回声消除与伴奏 |
+| iOS 15+ | CatRTCKit 1.6.0 · CocoaPods / SwiftPM | 媒体音、双声道伴奏、同一音轨动态调码率与残余回声处理 |
+| Android 8+ | [Maven / AAR](https://github.com/qssisok/catrtc-android-sdk) 1.6.0 | 媒体音、双讲回声消除、语音降噪与弱网恢复 |
+| Windows x64 | [NuGet](https://github.com/qssisok/catrtc-windows-sdk) 1.6.0 | .NET 8、WASAPI 共享媒体音、回声消除与伴奏 |
 
-[在线开发者指南](https://qssisok.github.io/catrtc-ios-sdk/) · [iOS 发行版](https://github.com/qssisok/catrtc-ios-sdk/releases/tag/1.5.0) · [Android 发行版](https://github.com/qssisok/catrtc-android-sdk/releases/tag/v1.5.0) · [Windows 发行版](https://github.com/qssisok/catrtc-windows-sdk/releases/tag/v1.5.0)
+[在线开发者指南](https://qssisok.github.io/catrtc-ios-sdk/) · [iOS 发行版](https://github.com/qssisok/catrtc-ios-sdk/releases/tag/1.6.0) · [Android 发行版](https://github.com/qssisok/catrtc-android-sdk/releases/tag/v1.6.0) · [Windows 发行版](https://github.com/qssisok/catrtc-windows-sdk/releases/tag/v1.6.0)
 
 **三端可进入同一语聊房。** 按第 02、05、06 节安装并接入。第 08 节给出水晶球对账步骤，第 10 节包含 iOS 伴奏、变声与耳返示例。
 
@@ -31,12 +31,20 @@
 
 切换时先停发，核验同房同用户的新会话，再移交目标引擎。仅在业务麦位、SFU 授权和用户开麦意图都有效时恢复发布。宿主负责集成备用引擎。客户端不要携带内部管理密钥或通过本地开关补授权。
 
-**1.5.0 多地域接入**
+**1.6.0 多地域接入**
+
+网关集群共享带有效期的节点状态。单个网关短时探测失败时，优先采用仍可到达节点的同伴的有效观测。新节点启动或故障节点恢复后，需要连续三次成功探测。排空节点停止接收新房，允许存量房继续。切换前再次核对房间版本、目标节点状态与容量，避免并发请求把一个房间带往不同节点。共享存储本身的高可用需另行部署。
 
 1. 先升级网关与控制台，给每个媒体节点配置唯一节点 ID、地域和客户端可达的 WSS 地址。所有网关共用房间路由存储，同一房间各成员使用同一绑定。保留最后可用的回退提供商。节点人数是健康探测时的快照，容量预留要考虑突发入房。
 2. 首位用户可传首选地域。调度器会核对节点健康、容量和是否停止新接入。已绑定的房间继续使用当前节点。单地域部署可省略偏好。客户端只使用受信网关返回的路由和票据，不自行切换媒体服务器。
 3. 重新取票时重新核对账号、房间、路由版本和麦位权限。业务签票回调需要在会话期间保持可用。若网关选择其他提供商，先停止原发布，再交给对应引擎。不要向新节点重放旧票。已恢复的节点承接新房，活跃房无需立即切回。
 4. 上线前演练主节点断开和仅管理面失联。分别确认同房成员迁到同一新版本、闭麦用户仍静音、无麦权用户无法发布、解码恢复和旧版本上报被隔离。生产部署还需验证独立故障域、跨网访问、容量余量、信令及业务服务容灾。
+
+**加密语聊房的信令配置**
+
+iOS 和 Android 优先让发布和订阅共享一个连接，便于协商 Opus 上行重传。iOS 在非语聊房或未加密时沿用原策略。反向代理应将 `/rtc/v1` 和 `/rtc` 的 WebSocket 升级请求及其校验路径 `/rtc/v1/validate`、`/rtc/validate` 发往同一媒体节点。请保留请求参数和原始状态码。
+
+旧节点不提供新版入口时，HTTP 404 可使客户端回退到旧入口。遇到 401 或 403 应检查凭证和发布权限，不要统一改写为 404。回退后需重新核对上行重传协商。请在弱网环境同时观察上行首次发送丢包、实际重传和对端补偿，避免把零重传误判成零丢包。
 
 **接收与重传策略**
 
@@ -48,7 +56,7 @@
 
 **发送码率策略**
 
-无需业务定时改码率。应用仍然选择音质档位，SDK 根据发送端收到的 RTCP 反馈调整当前音频轨的编码上限。语聊房继续使用媒体音量，不随丢包切换通话模式。接收端独立处理晚到包、抖动和音频缺口。加密语聊房使用 Opus，避免重复 RED 封装。接收端可利用已协商的带内纠错和 NACK 重传，在数据迟到或无法恢复时采用播放补偿。重传取决于双方协商、媒体节点和往返时延。音频连续输出不代表每个原始包都已恢复。
+无需业务定时改码率。应用仍然选择音质档位，SDK 根据当前发送轨的 RTCP 反馈和实际重传开销调整当前音频轨的编码上限。语聊房继续使用媒体音量，不随丢包切换通话模式。接收端独立处理晚到包、抖动和音频缺口。加密语聊房使用 Opus，避免重复 RED 封装。接收端可利用已协商的带内纠错和 NACK 重传，在数据迟到或无法恢复时采用播放补偿。重传取决于双方协商、媒体节点和往返时延。音频连续输出不代表每个原始包都已恢复。
 
 | 音质档位 | 正常 good | 受限 strained | 较差 poor |
 | --- | --- | --- | --- |
@@ -57,9 +65,15 @@
 | 声卡直通 | 192 kbps | 144 kbps | 96 kbps |
 
 1. 上行丢包达到 3% 或 RTT 达到 250 ms，连续两次有效反馈后从正常档进入受限档。达到 10% 或 500 ms 时立即进入较差档。
-2. 仅使用当前发送轨的有效报告。重新上麦后，旧发送器的反馈不参与判断。连续六次健康反馈后回升一级。反馈间隔随网络变化，六次不等于固定六秒。未收到反馈时保持上限。
+2. 仅使用当前发送轨的有效报告。重新上麦后，旧发送器的反馈不参与判断。连续六次健康反馈后回升一级。反馈间隔随网络变化，六次不等于固定六秒。缺失 RTCP 时仍可因连续重传压力降档，但不会仅凭低重传回升。
 3. 重连后验证发言权、静音选择与实际声道，再观察新轨道。仅下行有损时先查接收端，不根据本地扬声器的表现手动调低本机上行。
 4. 升级时同时更新动态库、SDK 和监控网关。仅更新宿主代码可能仍加载旧的原生音频组件。建议清理旧版打包缓存后用一对测试账号核对收发。
+
+**重传压力保护**
+
+当实际发送达到 16 kbps，且同轨同一窗口内 0 ≤ 重传量 ≤ 发送量时，按 `tx_retransmit_kbps / tx_bitrate_kbps` 判断负担。连续两次达到 18% 进入受限档，连续两次达到 25% 进入较差档。保护触发后，仍达到 8% 的窗口阻止升档。无有效重传读数时沿用 RTCP 判断。单条重传告警用于定位风险，不等同于已切档。
+
+例如发送 100 kbps，连续两窗各有 25 kbps 重传，即使上行丢包反馈为零，音乐轨的目标也会降到 64 kbps。观察重传回落后连续六次健康反馈升到 96 kbps，再经六次健康反馈升到 128 kbps。调档不会切换到通话音量。
 
 **声道协商**
 
@@ -88,13 +102,13 @@ platform :ios, '15.0'
 
 target 'YourApp' do
   use_frameworks!
-  pod 'CatRTCKit', '1.5.0'
+  pod 'CatRTCKit', '1.6.0'
 end
 ~~~
 
 运行 `pod install --repo-update`，在 Xcode 打开生成的 xcworkspace。升级旧项目时执行 `pod update CatRTCKit CatRTCBindingLiveKit CatRTCBindingLiveKitWebRTC --repo-update`，并提交新的锁文件。安装会下载上游 LiveKit 2.21.0、RustLiveKitFFI 0.13.4 和 CatRTC 的 WebRTC 发行包。请移除重复的同名框架或其他来源的 WebRTC，避免链接到固定单声道的旧实现。
 
-使用 SwiftPM 时，在 Xcode 的 Add Package Dependencies 中添加 `https://github.com/qssisok/catrtc-ios-sdk.git`，选择 Exact Version 1.5.0 和产品 CatRTCKit。一个应用目标只选一种安装方式。
+使用 SwiftPM 时，在 Xcode 的 Add Package Dependencies 中添加 `https://github.com/qssisok/catrtc-ios-sdk.git`，选择 Exact Version 1.6.0 和产品 CatRTCKit。一个应用目标只选一种安装方式。
 
 在 Info.plist 添加 `NSMicrophoneUsageDescription`，说明用户开麦后将向同房成员发送声音。局域网开发联调按需配置 `NSLocalNetworkUsageDescription`。发布环境使用 HTTPS 和 WSS。
 
@@ -240,7 +254,7 @@ iPhone 真机组件按当前发送流的 SSRC 找到音频轨，修改同一发�
 
 ## 05 · Android 接入
 
-**1.5.0 · Android 8.0+ · arm64-v8a / armeabi-v7a · JDK 17**
+**1.6.0 · Android 8.0+ · arm64-v8a / armeabi-v7a · JDK 17**
 
 用两个不同的 UID 加入同一语聊房，即可在 Android、iOS 和 Windows 之间收发语音。上麦后由用户控制麦克风，下麦后继续收听。网关与 SFU 由接入方部署。
 
@@ -271,11 +285,11 @@ android {
 }
 
 dependencies {
-    implementation("com.keke.catrtc:catrtc-android-sdk:1.5.0")
+    implementation("com.keke.catrtc:catrtc-android-sdk:1.6.0")
 }
 ~~~
 
-需要本地源时，从 [Android 发行页](https://github.com/qssisok/catrtc-android-sdk/releases/tag/v1.5.0) 下载 `catrtc-maven.zip`，按 SHA256SUMS 校验并解压至项目根目录的 catrtc-maven 文件夹。将第一个仓库的 URL 表达式替换为 `uri(rootDir.resolve("catrtc-maven"))`。第三方依赖仍从 Google Maven、Maven Central 和上述 JitPack 源获取。
+需要本地源时，从 [Android 发行页](https://github.com/qssisok/catrtc-android-sdk/releases/tag/v1.6.0) 下载 `catrtc-maven.zip`，按 SHA256SUMS 校验并解压至项目根目录的 catrtc-maven 文件夹。将第一个仓库的 URL 表达式替换为 `uri(rootDir.resolve("catrtc-maven"))`。第三方依赖仍从 Google Maven、Maven Central 和上述 JitPack 源获取。
 
 **语聊房接入**
 
@@ -300,6 +314,10 @@ fun describeNetwork(s: CatMediaSample): String = listOfNotNull(
     s.firstAudioMs?.let { "首次远端音频 ${it} ms" },
     s.reconnectCount?.let { "已重连 ${it} 次" },
     s.emittedSamples?.let { "发出 ${it} 个接收样本" },
+    s.audioHealth,
+    s.captureGapMs?.let { "采集间隔 ${it} ms" },
+    s.playoutGapMs?.let { "播放前间隔 ${it} ms" },
+    s.schedulerGapMs?.let { "调度迟到 ${it} ms" },
     s.networkState,
     s.txTargetKbps?.let { "发送上限 ${it} kbps" },
     s.txKbps?.let { "发送实测 ${it.toInt()} kbps" },
@@ -359,6 +377,23 @@ class RoomAudio(
 }
 ~~~
 
+**1.6.0 采集与播放连续性**
+
+接入 `joinRoomAudio` 后自动监测。已有 1.5.0 项目更新依赖并重新编译即可。为开启自动恢复，把可持续签发当前身份、房间和麦权的 `CatGatewayClient` 传给引擎。通过 `onMediaSample` 读取下表字段，升级网关后可按 `callId` 和 `sampleSeq` 对照水晶球。
+
+| CatMediaSample | 水晶球 | 说明 |
+| --- | --- | --- |
+| `publishWaitMs` | `publish_wait_ms` | 已连接且应发送时，当前音轨等待首个可确认的 RTP 包进度的时间。对当前发送源做两次独立计数，确认发送包数增长后省略。不能将缺少发送包简单判为麦克风静音。 |
+| `captureGapMs` | `capture_gap_ms` | 有授权且已打开麦克风时，本地音轨 PCM 回调的最大间隔（毫秒），包括最近一帧至采样时的等待。 |
+| `playoutGapMs` | `playout_gap_ms` | 有可听的远端订阅时，播放前 PCM 回调的最大间隔（毫秒）。不能证明设备扬声器实际出声。 |
+| `schedulerGapMs` | `scheduler_gap_ms` | 工作线程与主线程每 100 ms 一次心跳，本周期超出预定间隔的最大毫秒数。 |
+| `captureRestarts`、`playoutRestarts` | `capture_restarts`、`playout_restarts` | 因该方向停顿重建并已确认新回调的累计次数。新通话归零，普通重连不计。 |
+| `audioHealth` | `audio_health` | `healthy`、`scheduler_late`、`capture_stalled`、`playout_stalled`、`recovering`。表示本周期观察到的事件，结合相邻窗口和恢复计数判断当前状态。 |
+
+音频电平为零的有效帧仍算进度。闭麦、仅伴奏、失去麦权时不监测人声采集。静音全部远端、没有可听订阅时不监测播放。音频焦点中断和连接中断时暂停两项监测。无适用数据的间隔留空。
+
+当调度迟到至少 250 ms，SDK 先等待 1 秒稳定期。正常调度下，回调停顿至少 750 ms（启动首帧允许 2.5 秒）会触发网关重新取票，同一次通话最多每 15 秒尝试一次。签票期间如果帧已恢复、权限或用户操作发生变化，SDK 会重新判断。持续故障时，SDK 用新票重建房间和音频设备，双向音频会短暂中断，沿用原通话 ID。恢复发布前重新核对麦权、系统录音权限、静音选择和回声处理状态。网关不可用时保留现有连接并继续监测。宿主无需针对单条告警重复入房。
+
 **1.5.0 通话质量与跨节点恢复**
 
 从 1.4.0 升级时，更新依赖并重新编译宿主和所有调用取票方法、会话配置构造或 `copy` 的模块。旧网关可继续接入，展示新增指标、跨地域分配和主动迁移需同步升级服务端。
@@ -391,7 +426,7 @@ class RoomAudio(
 | `rxNackCount` | `rx_nack_count` | 接收端本周期发送的 NACK 报告次数。一份报告可请求多个包，不能据此计算恢复包数。 |
 | `neuralNsEnabled` | `neural_ns_enabled` | 本周期发声时至少有一帧麦克风数据实际执行神经推理。静音、静音帧旁路、模型不可用或只用传统算法时为 false，无采集时可为空。 |
 | `txTargetKbps` | `tx_target_kbps` | 当前音频 RTP 发送器实际回读的编码上限。与包含冗余、编码波动和拥塞控制影响的实测 `txKbps` 分开显示。 |
-| `networkState` | `network_state` | 根据对端返回的上行 RTCP 报告选择的档位。重复报告和无有效反馈的周期留空。 |
+| `networkState` | `network_state` | 根据新鲜上行 RTCP 或持续重传压力选择的档位。没有可用证据的周期留空。 |
 | `nsEnabled` | `ns_enabled` | 当前人声降噪是否工作。仅发伴奏时为 false，未发布时留空。 |
 | `concealedSamples` | `concealed_samples` | 所有活动接收音轨本周期由解码端补偿的样本数增量。首次观测、订阅集合变化、计数器重置或缺失时留空。数值 0 表示本周期实测没有补偿。 |
 
@@ -399,13 +434,17 @@ class RoomAudio(
 
 接收者核对两种缓冲值、NACK 和补偿样本数，发送者核对当前轨道的重传和总码率。同房其他人的下行重传由媒体节点负责。SDK 不把对端的 NACK 当成本机上行重传。媒体节点上的重传限流需要对应服务端支持。缺测保留空值，实测增量为零才显示 0。
 
-**弱网恢复**　SDK 在同一条发送轨上修改编码预算，保留媒体音路由、声道选择和麦位状态。音乐档的 `good / strained / poor` 分别对应 128 / 96 / 64 kbps，语音档为 48 / 36 / 24，声卡档为 192 / 144 / 96。单次上行丢包率达到 10% 或往返时延达到 500 ms 时进入 poor。连续两份报告达到 3% 或 250 ms 时从 good 转为 strained。连续六份健康报告上调一级。测量缺失时保留当前预算。重上麦或恢复发布后，SDK 只使用当前发送器、本次发布开始后的反馈。在第一份有效报告到达前，`networkState` 与 `txLossPct` 留空。发送器只有在参数回读成功后才报告上限。读取或修改失败时保留现有发送轨。
+**弱网恢复**　SDK 在同一条发送轨上修改编码预算，保留媒体音路由、声道选择和麦位状态。音乐档的 `good / strained / poor` 分别对应 128 / 96 / 64 kbps，语音档为 48 / 36 / 24，声卡档为 192 / 144 / 96。单次上行丢包率达到 10% 或往返时延达到 500 ms 时进入 poor。连续两份报告达到 3% 或 250 ms 时从 good 转为 strained。连续六份健康报告上调一级。重上麦或恢复发布后，SDK 只使用当前发送器、本次发布开始后的反馈。在第一份有效报告到达前，`txLossPct` 留空。发送器只有在参数回读成功后才报告上限。读取或修改失败时保留现有发送轨。
 
-加密房关闭上行 RED 封装以减少冗余流量。未加密房保留原有 RED 请求。两种场景都保留 Opus 带内纠错协商和 WebRTC 丢包补偿。NACK 重传取决于接收端与媒体节点的实际协商。排查时应同时核对接收端的 NACK、丢包、FEC 和补偿计数。上行目标与实测码率之差无法说明重传是否成功。适配层使用 LiveKit Android 2.32.0 的 JVM 音频发送器接口。强制覆盖 LiveKit 或 WebRTC 版本前，需重新验证动态调整、回读和断网重连。
+1.6.0 还独立监测上行重传。当前音轨实测发送总码率至少为 16 kbps 时，重传码率占比连续两个窗口达到 18% 时至少进入 strained，连续两个窗口达到 25% 时进入 poor。重传计数可独立触发降档。因重传触发保护后，占比仍达 8% 时暂停升档。低于 8% 后仍需六份新鲜、健康的 RTCP 报告才能回升一级。无有效重传测量时沿用 RTCP 规则，重复的 RTCP 报告不计数。
+
+在加密媒体房中，首次发布前短暂等待并发订阅绑定。麦克风回调、开麦授权和信令连接都不能证明已成功发包。SDK 只用当前发布和发送源的 RTP 发包增量确认媒体就绪，正常静音电平不会触发恢复。若连续 5 秒仍无进展且有多个有效观察机会，SDK 将向网关重新获取当前权限，再复核发包进度。未出现迟到的首包且仍有发布意图时，才会重建传输。该路径最多尝试两次，失败后通过 `onConnectionFatalError` 报告 `ICE_MEDIA_FAILED` 和 `audio_publish_timeout`。没有注入网关时由宿主处理该错误。彻底闭麦、下麦和离房均会取消等待，仅闭人声且继续发送伴奏时保持对发送进度的监测。
+
+加密媒体房关闭上行 RED 封装并请求单连接模式，以便在发布和订阅两个方向协商 Opus NACK。请确保信令反向代理将 `/rtc/v1` 和 `/rtc` 的 WebSocket 升级请求转发到相同的媒体节点。旧节点仅支持双连接时，未提供的 `/rtc/v1` 路径应返回 HTTP 404，LiveKit Android 2.32.0 才会自动切回 `/rtc`。401、403 需排查凭证和权限，其他拒绝需修复代理或服务端配置。不要把鉴权错误改写为 404，避免掩盖鉴权失败。详见 [LiveKit 单连接兼容说明](https://github.com/livekit/client-sdk-android/pull/1081)。回退后上行可能没有 NACK，SDK 按当前发布轨的实测 RTCP 报告调档。上线前请验证加密、开闭麦与重连，按 [Opus NACK 协商规则](https://github.com/livekit/client-sdk-android/pull/1072) 检查音频段双方是否都支持 NACK，并在可控丢包环境中核实实测重传码率与对端补偿样本。未加密房保留原有 RED 请求。两种场景都保留 Opus 带内纠错协商和 WebRTC 丢包补偿。NACK 重传取决于接收端与媒体节点的实际协商。排查时应同时核对接收端的 NACK、丢包、FEC 和补偿计数。上行目标与实测码率之差无法说明重传是否成功。适配层使用 LiveKit Android 2.32.0 的 JVM 音频发送器接口。强制覆盖 LiveKit 或 WebRTC 版本前，需重新验证动态调整、回读和断网重连。
 
 **人声处理**　双声道音乐档下，麦克风先通过独立回声消除，再进入本地降噪和音效处理，最后才混入左右伴奏。回声参考来自真实远端播放和本地伴奏。算法在最近的播放历史中检索主反射，连续确认清晰的时延变化后切换参考点并重建自适应滤波。双讲和有歧义的周期信号不会单独触发切换。设备路由变化、静音和撤麦时重置处理历史。
 
-降噪使用 [Xiph RNNoise v0.1](https://github.com/xiph/rnnoise/tree/v0.1) 内置模型和 SpeexDSP 频谱估计，结合谐波连续性、语音概率和噪声底保护近讲人声。两条处理支路共享一帧 10 ms 的对齐延迟。模型不可用时保留可用的传统降噪。语音和兼容单声道路径使用 WebRTC 回声消除，48 kHz 单声道处理可用时再单独处理人声。声卡直通绕过 3A，网关 `device3APolicy.aiNsLevel = 0` 关闭降噪。库的来源和本地修改见 [CMake 构建文件](https://github.com/qssisok/catrtc-android-sdk/blob/v1.5.0/src/main/cpp/CMakeLists.txt)，AAR 的 assets 包含两个第三方许可。
+降噪使用 [Xiph RNNoise v0.1](https://github.com/xiph/rnnoise/tree/v0.1) 内置模型和 SpeexDSP 频谱估计，结合谐波连续性、语音概率和噪声底保护近讲人声。两条处理支路共享一帧 10 ms 的对齐延迟。模型不可用时保留可用的传统降噪。语音和兼容单声道路径使用 WebRTC 回声消除，48 kHz 单声道处理可用时再单独处理人声。声卡直通绕过 3A，网关 `device3APolicy.aiNsLevel = 0` 关闭降噪。库的来源和本地修改见 [CMake 构建文件](https://github.com/qssisok/catrtc-android-sdk/blob/v1.6.0/src/main/cpp/CMakeLists.txt)，AAR 的 assets 包含两个第三方许可。
 
 运行 `sh src/test/cpp/run.sh` 可以复现受控音频测试，包括多次反射、32 → 290 → 58 ms 路径切换、近讲起音和持续双讲。它使用合成信号测量回声衰减、信号相关性和语音增益。实机扬声器、系统音效和非线性失真需要在目标设备另行复核。
 
@@ -459,7 +498,7 @@ class MusicControls(private val rtc: CatRtcEngineImpl) {
 3. 音乐档使用自动回声策略且双声道可用时，独立原生滤波器先处理麦克风，再混入左右伴奏。回声参考取自 WebRTC 实际播放 PCM 和已写入本地播放器的 PCM。不会在混合后的总线上重复做回声消除，混入音乐期间也不会对整个音乐总线降噪。单声道路径继续使用 WebRTC 消除回声，随后处理人声并混入伴奏。声卡直通和服务端明确关闭回声消除时不启用该处理。
 4. `captureLevel` 测量原始录音。双声道下 `audioLevel` 测量回声处理、变声和混响后的人声，不包含伴奏。独立原生路径的 `echoProcessedFrames` 是本周期通过滤波器的采样帧数，仅供本机诊断。麦克风单独静音时仍可处理被清零的采集帧。不能从框架音轨自身的回声开关推断整条链路的状态。
 5. WebRTC 的 Opus 立体声解码开关是进程级设置。此版在每次创建房间（含断网后重建、切换备用地址）前通过 `initializeFieldTrials` 启用 `WebRTC-Audio-OpusDecodeStereoByDefault`，保留所依赖 LiveKit 的默认选项。该入口已被 WebRTC 标记弃用。宿主若自行配置同一 WebRTC 库，或升级 LiveKit，请复测首进房、退房重进与断网重连后解码和实际播放的左右分离。
-6. 原生滤波器使用 [SpeexDSP 1.2.1](https://www.speex.org/downloads/) 的多通道回声消除模块。[许可](https://github.com/qssisok/catrtc-android-sdk/blob/v1.5.0/src/main/cpp/speexdsp/COPYING)随源码及 AAR 内的 `assets/catrtc-speexdsp-LICENSE.txt` 分发。支持 arm64-v8a、armeabi-v7a。开发机运行 `sh src/test/cpp/run.sh` 可检查合成延迟回声与双讲人声，仍需在目标设备上实测外放。
+6. 原生滤波器使用 [SpeexDSP 1.2.1](https://www.speex.org/downloads/) 的多通道回声消除模块。[许可](https://github.com/qssisok/catrtc-android-sdk/blob/v1.6.0/src/main/cpp/speexdsp/COPYING)随源码及 AAR 内的 `assets/catrtc-speexdsp-LICENSE.txt` 分发。支持 arm64-v8a、armeabi-v7a。开发机运行 `sh src/test/cpp/run.sh` 可检查合成延迟回声与双讲人声，仍需在目标设备上实测外放。
 
 **1.1.0 接入与升级**
 
@@ -498,7 +537,7 @@ class MusicControls(private val rtc: CatRtcEngineImpl) {
 
 ## 06 · Windows 接入
 
-**Keke.CatRTC.Net 1.5.0 · .NET 8 · Windows x64**
+**Keke.CatRTC.Net 1.6.0 · .NET 8 · Windows x64**
 
 在 Windows 桌面应用中加入 CatRTC 语聊房，收听远端音轨，获得麦位授权后发布麦克风音频。与 Android、iOS 同房时，各端使用同一房间 ID、同一服务商和一致的房间加密配置，每个终端使用独立的 UID 和短期 Token。
 
@@ -509,7 +548,7 @@ class MusicControls(private val rtc: CatRtcEngineImpl) {
 ~~~powershell
 if (!(Test-Path .\nuget.config)) { dotnet new nugetconfig }
 dotnet nuget add source https://qssisok.github.io/catrtc-ios-sdk/nuget/index.json --name CatRTC --configfile .\nuget.config
-dotnet add package Keke.CatRTC.Net --version 1.5.0
+dotnet add package Keke.CatRTC.Net --version 1.6.0
 ~~~
 
 NuGet 会还原 Livekit.Rtc.Dotnet 0.1.8 和 NAudio、NAudio.Wasapi、NAudio.Asio 2.2.1。部署时保留 `dotnet publish -c Release -r win-x64` 的完整输出，包括 `livekit_ffi.dll`、`catrtc_livekit_ffi.dll` 和 `catrtc_rnnoise.dll`。也可从 [GitHub Releases](https://github.com/qssisok/catrtc-windows-sdk/releases) 下载对应版本的 nupkg，按 SHA256SUMS 校验后加入本地 NuGet 源。
@@ -597,13 +636,13 @@ bool restored = rtc.SetMuteRemoteAudioStream("1002", false);
 - 网关每次取票、查询路由、上报连接失败时都会调用 `BusinessTicketProvider`，通过 HTTPS 发送短期业务票。水晶球使用 RTC 票据。开发联调的 `developmentSeat` 只在未配置业务票的隔离网关生效。
 - 监听 `OnRecoveryStateChanged` 区分重连和设备恢复。网络故障优先使用 LiveKit 原生重连。连接超时、信令断开、媒体失败等明确的临时断连在配置网关后会尝试重新取票，限时 30 秒。离房、踢出或重复身份不触发重入。房间或发言权限变更后不能依靠旧的开麦指令恢复。
 - `PreferredRegion` 在签票请求中对应 `preferred_region`，已存在的房间仍沿用网关绑定。可从 `CatRtcConfig.Region` 和 `NodeId` 查看签票结果，旧网关返回空值。请勿在客户端拼接节点地址。
-- 成功遥测返回 `data.rejoin_required=true`，或者原生重连期间网关确认同房有新版 CatRTC 路由时，引擎合并并发请求，向原网关重新取票。仅接受当前用户、当前房间且满足版本要求的授权。自动恢复沿用通话标识和首次测量，重新检查麦位权限，保留闭麦和下麦操作。收到 `Reconnected` 后再尝试新的开麦操作。重新建连可能短时中断语音。旧网关未返回迁移指令时仍支持断线恢复。
+- 成功遥测返回 `data.rejoin_required=true`，或者原生重连期间网关确认同房有新版 CatRTC 路由时，引擎合并并发请求，向原网关重新取票。仅接受当前用户、当前房间且满足版本要求的授权。自动恢复沿用通话标识和首次测量，重新检查麦位权限，保留闭麦和下麦操作。原生失联和换票期间停止采集、丢弃本地发送队列。恢复时仅重新打开此前已成功开麦、且当前仍有授权及开麦意愿的会话。重连中可闭麦或下麦。只需关闭人声时调用 `SetMuteLocalMicIgnoreMusic(true)`，这项选择也会跨设备重建和自动重连保留。收到 `Reconnected` 后再尝试新的开麦操作。重新建连可能短时中断语音。旧网关未返回迁移指令时仍支持断线恢复。
 - `ReportFallbackAsync(config, errorCode, detail)` 附带当前路由版本。订阅 `OnRoomRouteChanged` 后，每 10 秒检查新路由。网关已标识媒体节点时，同服务商迁移由引擎自动处理。原生重连期间每 2 秒检查一次。需要宿主处理的更高版本路由通过事件通知，再由宿主调用 `FetchRouteAsync(uid, roomId)` 核对房间和 `FetchJoinConfigAsync` 获取新配置。请求超时不触发自行选点。
 - 双引擎宿主使用 `CatRtcDualEngineRouter` 依次调用 `JoinRoomAsync`、`HotSwitchProviderAsync` 和 `LeaveRoomAsync`。只在网关确认更新的 `RouteVersion` 时更换引擎。将切换后的有效麦位和用户闭麦选择传给路由器。重复通知不会反复重进，过期或跨房间的切换返回 `-1`。另一服务商的适配由宿主提供。
 
 **媒体音与设备**
 
-房间使用 **WASAPI 共享模式**，默认输入和输出均按 Windows 的 `Role.Multimedia` 选择。入房前可通过 `EnumerateInputDevices()`、`EnumerateOutputDevices()` 获取活动设备，选择共享模式输入并调用 `SetInputDevice(id, WindowsAudioDriverType.WasapiShared)` 和 `SetOutputDevice(id)`。手动切换设备需先退房。WASAPI 端点中断时 SDK 尝试重新打开播放设备，并检查麦位、用户当前开闭麦选择和发布权后再恢复采集。已指定设备时只尝试同一设备。失败时检查 1002，避免反复自动开麦。
+房间使用 **WASAPI 共享模式**，默认输入和输出均按 Windows 的 `Role.Multimedia` 选择。入房前可通过 `EnumerateInputDevices()`、`EnumerateOutputDevices()` 获取活动设备，选择共享模式输入并调用 `SetInputDevice(id, WindowsAudioDriverType.WasapiShared)` 和 `SetOutputDevice(id)`。手动切换设备需先退房。WASAPI 端点中断时 SDK 尝试重新打开播放设备，并检查麦位、用户当前开闭麦选择和发布权后再恢复采集。已指定设备时只尝试同一设备。即使设备没有报告异常，SDK 也会检查采集和播放回调是否推进。两个连续的半秒观察窗没有回调时尝试重建。数字静音和播放补零均算作正常回调。调度明显迟到时重新观察。恢复事件确认了设备回调，实际硬件听感仍需现场验证。失败时检查 1002，避免反复自动开麦。
 
 - 在 Windows 隐私设置中允许桌面应用使用麦克风。进房需要有效输出设备，开麦还需要可用输入设备。遇到 `1001` 检查权限，遇到 `1002` 检查设备状态、占用和音频格式。
 - 房间内以 48 kHz PCM 处理人声和伴奏，本机的共享端点格式取决于设备。手工创建配置时默认使用 `MusicStereo`。需要覆盖网关档位时，在进房前调用 `rtc.SetAudioProfile(CatAudioProfile.MusicStereo)`。
@@ -611,7 +650,11 @@ bool restored = rtc.SetMuteRemoteAudioStream("1002", false);
 
 **弱网与恢复**
 
-上麦后自动使用新鲜的发送端 RTCP 反馈。上行丢包达到 3% 或上行往返时延达到 250 ms，连续两次从正常转为受限。丢包达到 10% 或时延达到 500 ms，立即转为较差。每累计六次连续健康反馈恢复一档。重复或缺失反馈不推进计数。调整作用于当前 RTP 发送器，不重发轨道，不改变声道或音频设备。采集仍以 48 kHz 处理。
+上麦后自动使用新鲜的发送端 RTCP 反馈。上行丢包达到 3% 或上行往返时延达到 250 ms，连续两次从正常转为受限。丢包达到 10% 或时延达到 500 ms，立即转为较差。
+
+从 1.6.0 起，即使重传成功使 RTCP 显示零丢包，引擎也会评估本地发送成本。只有同一发送源相邻统计的发送速率至少 16 kbps、重传字节增量有效时，才计算 `TxRetransmitKbps / TxKbps`。连续两窗均达到 18% 时最多使用受限档，均达到 25% 时最多使用较差档。单次尖峰不触发此保护。恢复时需要连续六个新鲜健康的上行 RTCP 窗，每次升一档。重传保护生效后，在有重传测量的窗口中占比还需低于 8%，直到恢复正常档。缺少重传观测时沿用 RTCP 规则。单独收到重传观测可以降档，不能升档。接收方的补偿、丢包或 ICE 往返时延都不会触发上行调档。
+
+调整作用于当前 RTP 发送器，不重发轨道，不改变声道或音频设备。采集仍以 48 kHz 处理。
 
 | 音质档位 | 正常 good | 受限 strained | 较差 poor |
 | --- | ---: | ---: | ---: |
@@ -627,7 +670,7 @@ bool restored = rtc.SetMuteRemoteAudioStream("1002", false);
 - 本周期补偿达到 1,440 个样本。
 - 收到的音轨需要请求重传，且本周期补偿达到 480 个样本。
 
-下限请求不代表实测延迟。实际值请用接收方的缓冲指标核对。服务端的重传预算需在兼容媒体节点启用。客户端保留基于发送方 RTCP 的调档规则，不因重传再次强制降档。评估带宽时，`TxKbps` 已包含 RTP 负载重传，不能再加 `TxRetransmitKbps`。
+下限请求不代表实测延迟。实际值请用接收方的缓冲指标核对。服务端的重传预算需在兼容媒体节点启用。服务端重传预算与客户端编码目标分别生效。评估带宽时，`TxKbps` 已包含 RTP 负载重传，不能再加 `TxRetransmitKbps`。
 
 在 Windows x64 宿主中先初始化 CatRTC，避免提前调用 LiveKit 原生方法或为其注册其他 DLL 解析器。SDK 使用独立文件名的扩展运行库。未能加载扩展时沿用上游运行库和初始档位，不上报未经读回的码率。此时 NetEq 仍运行，额外的缓冲下限和扩展网络指标不可用。如果网络状态变化但缺少目标，请检查发布目录、进程架构与加载顺序。
 
@@ -683,7 +726,7 @@ bool listening = rtc.EnableInEarMonitoring(true);
 | 网络 | 收发码率按 RTP 字节增量计算。上行丢包取远端反馈，下行丢包按接收与丢失包增量计算。RTT 优先取选中候选对，抖动优先取接收端。首次采样、静音、换轨或统计不可用时，部分字段可能为空，不应补零。 |
 | 声道 | 对照 `requested_channels`、`tx_channels`、`remote_audio[].rx_channels`、`playout_channels` 和 `channel_fallback`。例如服务端未声明能力时，音乐档可出现请求 2、上行 1、远端回调 2、降级原因 `server`。 |
 | 伴奏与人声 | 用 `bgm_state`、`bgm_position_ms` 查看进度，以 `bgm_publishing` 核实伴奏是否进入发布轨。仅关人声时可同时出现 `muted=true` 和 `bgm_publishing=true`。 |
-| 原始采集 | `CaptureLevel` 为回声消除前电平，`AudioLevel` 为处理后电平。未取得原始样本时保留空值。 |
+| 原始采集 | `CaptureLevel` 为回声消除前电平，`AudioLevel` 为处理后电平。未取得原始样本时保留空值。低于约 −60 dBFS 的信号会显示为 0。排查无声时请同时查看处理前后电平、远端解码帧和丢包补偿，避免将低电平当作断流。 |
 | 逐用户接收 | `OnMediaSample` 回调中的 `RemoteAudio` 按 UID 汇总各轨本周期的 PCM 帧数和解码电平，并附有效静音状态、个人音量。水晶球每次发送最多 64 个用户。静音时解码电平仍可非零。 |
 | 本地播放 | 每用户 `RenderedFrames` 与 `RenderedLevel` 统计调节音量后进入混音器的贡献。顶层同名字段反映设备回调实际读取的混音，排除补零。播放计量仅在本地，输出设备是否实际发声仍需听测。 |
 
@@ -691,7 +734,7 @@ bool listening = rtc.EnableInEarMonitoring(true);
 
 **回声与音质验收**
 
-Windows x64 自动测试用延迟和反射路径模拟外放回声，分别测量回声衰减、近端独讲和双讲的人声变化。双讲测试还会独立检查输出中的远端相关分量和静音后的残留。实际设备上建议用两台分隔的终端轮流说话、再同时说话。检查远端回传声、近端吞字和音乐动态。请在目标声卡、扬声器和驱动组合上另做听测，避免叠加宿主的第二套回声消除。
+Windows x64 自动测试用延迟和反射路径模拟外放回声，分别测量回声衰减、近端独讲和双讲的人声变化。双讲测试还会独立检查输出中的远端相关分量和静音后的残留。强外放测试按秒检查独立近讲、带回声双讲和仅有回声的情况。远端声音接近满幅时，引擎会结合多帧延迟相关性判断是否需要保护较轻的近端讲话。实际设备上建议用两台分隔的终端轮流说话、再同时说话。检查远端回传声、近端吞字和音乐动态。请在目标声卡、扬声器和驱动组合上另做听测，避免叠加宿主的第二套回声消除。
 
 **版本迁移**
 
@@ -703,9 +746,9 @@ Windows x64 自动测试用延迟和反射路径模拟外放回声，分别测�
 
 **从源码构建**
 
-在仓库根目录使用 Python 3.12 运行 `python NativeAudio/prepare.py artifacts/native Keke.CatRTC.Net.1.5.0.nupkg`，从已下载的版本包恢复原生库并校验 SHA-256。省略最后一个参数时使用已认证的 GitHub CLI 下载锁定的构建产物，过期后改从对应 Release 恢复。再执行 `dotnet pack CatRTC.Net.csproj -c Release -o artifacts`。
+在仓库根目录使用 Python 3.12 运行 `python NativeAudio/prepare.py artifacts/native Keke.CatRTC.Net.1.6.0.nupkg`，从已下载的版本包恢复原生库并校验 SHA-256。省略最后一个参数时使用已认证的 GitHub CLI 下载锁定的构建产物，过期后改从对应 Release 恢复。再执行 `dotnet pack CatRTC.Net.csproj -c Release -o artifacts`。
 
-[原生构建流程](https://github.com/qssisok/catrtc-windows-sdk/blob/v1.5.0/.github/workflows/native-audio.yml) 固定了上游 LiveKit 提交、Rust 工具链、WebRTC 压缩包和 [Xiph RNNoise v0.1](https://github.com/xiph/rnnoise/tree/v0.1) 源码校验值。模型编译在独立的本地库内，无需运行时下载。`NativeAudio/` 包含修改源码、构建和校验脚本。NuGet 的 `build-spec/` 和 `licenses/` 包含对应代码、构建信息和第三方许可。`osx-arm64` 运行库仅供相同 .NET 媒体核心联调，Windows 端点仍须在 Windows 上验证。
+[原生构建流程](https://github.com/qssisok/catrtc-windows-sdk/blob/v1.6.0/.github/workflows/native-audio.yml) 固定了上游 LiveKit 提交、Rust 工具链、WebRTC 压缩包和 [Xiph RNNoise v0.1](https://github.com/xiph/rnnoise/tree/v0.1) 源码校验值。模型编译在独立的本地库内，无需运行时下载。`NativeAudio/` 包含修改源码、构建和校验脚本。NuGet 的 `build-spec/` 和 `licenses/` 包含对应代码、构建信息和第三方许可。`osx-arm64` 运行库仅供相同 .NET 媒体核心联调，Windows 端点仍须在 Windows 上验证。
 
 ## 07 · iOS 事件与错误处理
 
@@ -729,6 +772,23 @@ Windows x64 自动测试用延迟和反射路径模拟外放回声，分别测�
 
 ## 08 · 水晶球与验收
 
+**1.6.0 智能诊断与采播连续性**
+
+在控制台右上角切换「暗黑」或「明亮」，选择保存在当前浏览器。在「质量分析」按平台、设备或 SDK 版本选定分组，点击「告警分布」中的原因，查看近 7 天或 30 天的每日触发次数。按房间和 UID 打开「通话调查」，选择具体会话和「采播连续性」。点击「智能诊断」中的事件，可回到峰值前后约 15 秒并自动切换收发视角。重置缩放后可复查完整时段。若序号连续但数据仍有空白，选择「最长上报间隔」查看同一会话相邻统计之间超过 3 秒的缺口。上报缺口时长不能直接当成音频静音时长。
+
+同一会话按当前查询范围内的序号核算，晚到的采样会填补缺号。历史保留实际收报顺序，迟到和重复各自计数。迟到的旧状态不会覆盖实时视图，也不重复加入诊断、趋势与每日汇总。对账时请先比对会话与采样序号，再核对有回执的请求。
+
+| 证据 | 排查路径 |
+| --- | --- |
+| `publish_wait_ms` | Android 在已连接且应当发布时等待本轮上行首个 RTP 包的时长。达到 5 秒会触发 `publish_wait`。即使麦克风有输入，也要核对发布权限、媒体协商和发送计数。只闭人声时，伴奏已启动且上行音量大于零，首个混音帧送出前也可能观测到等待。以当前发布下同一发送源的两次 RTP 发包计数增量确认，确认后该字段省略。若超时触发重建，SDK 会保留触发时刻的样本和序号排队上报。 |
+| `scheduler_gap_ms` | 调度额外迟到 ≥ 250 ms 时优先检查进程负载与系统挂起，该窗口不重复判定采播停顿。 |
+| `capture_gap_ms`、`playout_gap_ms` | 预期有 PCM 的回调最大间隔，包含仍在等待的时间。间隔 ≥ 750 ms 时检查对应方向。采集告警仅针对开麦主播。播放前回调不能证明硬件出声。 |
+| `capture_restarts`、`playout_restarts`、`audio_health` | Android 单次进房确认回调已恢复的采播重启计数，以及 SDK 的采播健康状态。主动闭麦、单纯电平为零或未上报不计作停顿。未支持的端留空。 |
+| `diagnosed`、`diagnostic_codes` | 网关按证据生成。除采播与调度，还覆盖恢复中、上下行丢包 ≥ 8%、重传负担 ≥ 18%、有效补偿 ≥ 10%、RTT ≥ 220 ms 及外放开麦且明确关闭 AEC 的风险。检测风险不代表实际听到回声。 |
+| `diagnosis_n`、`issue_n` | 可诊断和触发任一诊断的采样数。同一条的多项证据只计一次告警采样。明细按会话、连续序号和路由合并同类证据，超过 3 秒的空缺会断开。日汇总按有效报告计数，不能用事件段数代替。 |
+
+示例排查顺序为先确认麦位、闭麦和订阅意图，再查进程调度与 PCM 回调，最后检查码率、补偿和解码。设备已收到连续播放前 PCM 而仍听不到声音时，请检查音量、实际路由和外部声卡。
+
 **从异常定位到通话**
 
 1. 在「质量分析」中选近 7 天或 30 天，按 SDK 版本、平台、设备、网络、运营商或地域查看分组及每天走势。时间以 UTC 收报日计。没有采样的日期显示空缺。网关升级前的历史不会自动补算。地域来自本次票据，未采集的运营商归入未上报。
@@ -741,7 +801,7 @@ Windows x64 自动测试用延迟和反射路径模拟外放回声，分别测�
 | `join_ms`、`first_audio_ms` | 从发起媒体连接到连接成功、首次远端 PCM 的单调时钟间隔。首次解码包含等待上麦，静音帧也可能已解码。 |
 | `reconnect_count` | 成功恢复媒体连接的累计次数。只续期不增加。 |
 | `emitted_samples`、`concealed_samples` | 同一周期、同一组接收轨的缓冲输出与补偿采样点。总补偿率按有效周期的补偿和除以输出和计算。只计算 0 ≤ 补偿量 ≤ 输出量且输出量 > 0 的成对样本。其余周期保留原始值，单列缺测或无效量。 |
-| `quality_score` | 网关传输评分需要 RTT、抖动、下行丢包及有效补偿占比，缺测留空。补偿率达到 10% 的周期计为卡顿风险。该值用于排查，不能代表主观 MOS。 |
+| `quality_score` | 网关传输评分需要 RTT、抖动、下行丢包及有效补偿占比，缺测留空。补偿率达到 10% 的周期计为卡顿风险。该分数描述接收链路，不能证明本端已成功发声，也不能代表主观 MOS。若有上行首包告警，即使评分为 100，也请核对发送端发包与对端解码。 |
 | `node_id`、`region`、`route_version` | 网关按有效签票记录。旧路由要求重新签票的响应不计为新节点收到的质量上报。 |
 
 
@@ -815,13 +875,17 @@ Windows 在有真实输出设备时核对 WASAPI_SHARED_MULTIMEDIA、输出端�
 2. 对齐接收 UID、发送 UID、房间和采样时间。`tx_channels` 为编码前 PCM，`remote_audio[].rx_channels` 为解码回调，`playout_channels` 为播放端点。未知值留空。双声道输出可能播放同一份单声道内容，需分别验证左右两路。
 3. 断网后区分无轨、仍有回调但样本全零、有效音频恢复。重新连接后检查每路解码声道并重播测试音。检查 `muted`、`bgm_publishing`、采集电平、解码电平和实际输出，避免把伴奏当作人声或把静音包计为回声消除效果。
 
-**1.5.0 验证范围**　两轮三端联调分别持续 42 分 19 秒和 38 分 52 秒。覆盖 iPhone 真机、Android 模拟器、Mac 运行的 Windows SDK 同一 .NET 媒体核心，以及独立的 Windows 云端构建和媒体自测。在第二轮统计窗口中，按会话和采样序号复核 9,254 条客户端上报，实时、时序和历史逐条一致。测试包含 25 秒断网、随机丢包、连续丢包和双向附加延迟。重开麦后 iOS 上行恢复已改善。极端双向丢包时，模拟器曾出现约一秒近静音并自动恢复。按双向每 65 包连续丢弃 15 包、附加 90 ms 延迟单独复测 110 秒，.NET 收到 Android 的 110 个逐秒采样均有双声道解码和非零电平，约 29% 的有效接收采样点仍依赖丢包补偿。端到端表现仍需在目标设备和网络上验证。
+**1.6.0 验证范围**
 
-本机双节点分别演练媒体进程停止和管理面失联，检查重新签票、同房迁移、静音权限和旧路由上报隔离。隔离压测覆盖 2,000 个逻辑用户与 12,000 条遥测，独立的媒体测试峰值为 30 房、300 人、60 路发布和 540 条订阅，使用预编码立体声 Opus、未启用端到端加密，峰值稳态 15 秒。未测试真实跨地域容灾、公网容量、实体 Android 或 Windows 扬声器听感。生产部署需另行验证。
+iOS 使用两台 iPhone 真机，Android 使用模拟器，Windows x64 在云端构建并做媒体自测，同房联调使用 Mac 运行相同的 .NET 媒体核心。终测持续 41 分 31 秒，覆盖上下麦、只闭人声、总闭麦、伴奏、断网重连和 14 段网络损伤。Android 受控输入保留系统采集回调，使用测试音替换采集内容。SDK 调整了 15 次编码目标，编码器均确认。iOS 和 Android 维持媒体音路由，测试环境内按会话与采样序号核对的 9,881 条统计与实时、历史和趋势一致。断网期间没有成功送达的统计不计入该数。
 
-重传预算可减少重复流量，强丢包时补偿和延迟仍可能上升。实测移动端上行未观察到重发，需分别检查传输协商、RTCP 和实际重发。长突发丢包可能卡顿或降低立体声分离度。切换外放路径后的短时回声与真实设备听感需在目标机型上复核。未覆盖 Android 真机、原生 Windows 声卡、跨房间声学测试、蓝牙与耳返时延、公网预发、生产签票及真实内容审核。
+极端突发丢包叠加延迟时仍可能出现可听缺口，高负载下的调度迟到也会使音量短时下降。排查时请同时核对客户端采播间隔、发送包数和接收补偿。网关收报、设备采样和 HTTP 回执使用不同时间点，仅按时间就近匹配可能对错样本。
+
+容灾使用本地双节点模拟。容量测试分别覆盖 2,000 个逻辑用户的签票及统计、300 个媒体连接的独立回环压测，未验证公网容量。生产上线前请在自己的签票与审核环境中验证跨地域迁移，并用 Android 真机和 Windows 实体声卡检查蓝牙、外放回声及双讲听感。
 
 ## 09 · 版本与支持
+
+**三端 1.6.0**　新增重传压力保护，iOS 与 Android 在加密语聊房优先协商单连接，Android 补充采播监测和恢复，Windows 增加设备停顿恢复和强外放下的近端人声保护。升级配套网关后可查看采播证据、告警趋势和节点状态。先部署网关，再更新 SDK 并重新编译宿主。
 
 **三端 1.5.0**　新增会话首帧、重连计数与接收补偿分母，支持按地域调度及网关通知后的重新签票。iOS 沿用 1.4.0 的同一份原生媒体依赖。应用需重新编译。
 
@@ -897,9 +961,9 @@ func startHeadphoneMonitor(_ rtc: CatRTCEngineManager) -> Bool {
 
 **原生依赖与复现**
 
-iOS 设备切片基于 [LiveKit WebRTC 150.7871.10](https://github.com/livekit/webrtc-xcframework/releases/tag/150.7871.10)。[构建脚本](https://github.com/qssisok/catrtc-ios-sdk/tree/1.5.0/Native) 固定上游源码、补丁及预编译归档校验值。在安装了 Xcode、Python 3.11+ 和构建依赖的 Mac 上，可在 SDK 根目录运行 `python3 Native/build_apple.py /tmp/catrtc-apple-build`。请使用独立的新目录。构建后核对接口、设备切片及真机采集。已发布文件使用发行页所列 SHA-256 校验。
+iOS 设备切片基于 [LiveKit WebRTC 150.7871.10](https://github.com/livekit/webrtc-xcframework/releases/tag/150.7871.10)。[构建脚本](https://github.com/qssisok/catrtc-ios-sdk/tree/1.6.0/Native) 固定上游源码、补丁及预编译归档校验值。在安装了 Xcode、Python 3.11+ 和构建依赖的 Mac 上，可在 SDK 根目录运行 `python3 Native/build_apple.py /tmp/catrtc-apple-build`。请使用独立的新目录。构建后核对接口、设备切片及真机采集。已发布文件使用发行页所列 SHA-256 校验。
 
 
 **iOS 人声处理与许可**
 
-音乐档保留左右声道。iOS 设备上，人声处理在 WebRTC 处理后用播放参考拟合直达和反射路径。随后在 48 kHz、10 ms 采集块中逐声道运行 [RNNoise v0.1](https://github.com/xiph/rnnoise/tree/v0.1)，保留一帧延迟来对齐干湿声。音频格式不匹配时保留已有处理。伴奏独立混入，无需送入降噪模型。分发时保留 SDK 中的 [许可与第三方声明](https://github.com/qssisok/catrtc-ios-sdk/blob/1.5.0/LICENSE)。
+音乐档保留左右声道。iOS 设备上，人声处理在 WebRTC 处理后用播放参考拟合直达和反射路径。随后在 48 kHz、10 ms 采集块中逐声道运行 [RNNoise v0.1](https://github.com/xiph/rnnoise/tree/v0.1)，保留一帧延迟来对齐干湿声。音频格式不匹配时保留已有处理。伴奏独立混入，无需送入降噪模型。分发时保留 SDK 中的 [许可与第三方声明](https://github.com/qssisok/catrtc-ios-sdk/blob/1.6.0/LICENSE)。

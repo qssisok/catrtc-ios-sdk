@@ -188,7 +188,7 @@ final class CatMediaStatistics {
                 }.max { $0.timestamp < $1.timestamp }
                 resent[prefix + value.id + "/"+String(id)] = .init(timestampUs: value.timestamp,
                     bytes: value.retransmittedBytesSent, received: nil, lost: nil)
-                outbound[prefix + value.id] = .init(timestampUs: value.timestamp, bytes: value.bytesSent, received: nil, lost: nil)
+                outbound[prefix + value.id + "/"+String(id)] = .init(timestampUs: value.timestamp, bytes: value.bytesSent, received: nil, lost: nil)
             }
             for value in stats.inboundRtpStream {
                 playout[prefix + value.id] = .init(us: value.timestamp, samples: value.jitterBufferEmittedCount,
@@ -202,12 +202,15 @@ final class CatMediaStatistics {
                 if let j = value.jitter { jitter.append(j) }
             }
         }
-        let upload = tx.measure(outbound)
+        let upload = tx.measure(enabled ? outbound : [:])
+        let retransmit = retries.measure(enabled ? resent : [:]).kbps
+        let localTime = outbound.count == 1 ? outbound.values.first?.timestampUs : nil
         let download = rx.measure(inbound)
         let loss = report?.fractionLost.flatMap { (0...1).contains($0) ? $0 : nil }
         let (state, target) = sender.update(ssrc: enabled ? ssrc : nil, profile: profile,
             timestamp: report?.timestamp, sequence: report?.roundTripTimeMeasurements,
-            loss: report?.fractionLost, rtt: report?.roundTripTime)
+            loss: report?.fractionLost, rtt: report?.roundTripTime,
+            localTime: localTime, sent: upload.kbps, resent: retransmit)
         var aec: Bool?
         if enabled {
             switch AudioManager.shared.audioProcessingState.echoCancellation.effective {
@@ -249,7 +252,7 @@ final class CatMediaStatistics {
         snapshot.jitterBufferMs = interval.actual
         snapshot.jitterTargetMs = interval.target
         snapshot.rxNackCount = interval.nacks
-        snapshot.txRetransmitKbps = retries.measure(enabled ? resent : [:]).kbps
+        snapshot.txRetransmitKbps = retransmit
         snapshot.networkState = state
         snapshot.txTargetKbps = target
         let legacy = concealment.sample(missingConcealment ? [:] : compensated)

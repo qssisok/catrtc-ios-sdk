@@ -1,7 +1,7 @@
 import Foundation
 
-/// Level is a budget, not a throughput measurement. Only fresh reports from
-/// the publisher's own remote-inbound RTP stats can change it.
+/// Level is a budget, not a throughput measurement. Only fresh publisher feedback
+/// and same-source retransmission counters can change it.
 struct CatAudioBudget {
     enum Level: String { case good, strained, poor }
     private(set) var level = Level.good
@@ -19,31 +19,64 @@ struct CatAudioBudget {
         }
     }
 
-    mutating func observe(timestamp: Double, sequence: UInt64?, loss: Double?, rtt: Double?) -> Bool {
+    private var retryTime: Double?
+    private var pressure = 0
+    private var severe = 0
+    private var protecting = false
+
+    // A delivered retry can hide loss in RTCP. Count only deltas from the
+    // current sender, independently from the remote-inbound clock.
+    mutating func observe(timestamp: Double?, sequence: UInt64?, loss: Double?, rtt: Double?,
+                          localTime: Double? = nil, sent: Double? = nil, resent: Double? = nil) -> Bool {
         let fraction = loss.flatMap { (0...1).contains($0) ? $0 : nil }
         let seconds = rtt.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
-        guard timestamp.isFinite, fraction != nil || seconds != nil else { return false }
-        if let lastTime, timestamp <= lastTime { return false }
-        if let seq = sequence, let lastSequence, seq == lastSequence { return false }
-        if let lastTime, timestamp - lastTime > 5_000_000 {
-            healthy = 0
-            stressed = 0
+        var feedback = false
+        if let t = timestamp, t.isFinite, fraction != nil || seconds != nil,
+           lastTime.map({ t > $0 }) ?? true, sequence == nil || sequence != lastSequence {
+            if let previous = lastTime, t - previous > 5_000_000 {
+                healthy = 0
+                stressed = 0
+            }
+            lastSequence = sequence
+            lastTime = t
+            feedback = true
         }
-        lastTime = timestamp
-        lastSequence = sequence
-        if (fraction ?? 0) >= 0.10 || (seconds ?? 0) >= 0.5 {
+        var ratio: Double?
+        if let t = localTime, t.isFinite, retryTime.map({ t > $0 }) ?? true {
+            if let previous = retryTime, t - previous >= 5_000_000 {
+                pressure = 0
+                severe = 0
+                healthy = 0
+            }
+            retryTime = t
+            if let sent, sent.isFinite, sent >= 16, let resent, (0...sent).contains(resent) {
+                ratio = resent / sent
+            }
+        }
+        guard feedback || ratio != nil else { return false }
+        if let ratio {
+            pressure = ratio >= 0.18 ? min(2, pressure + 1) : 0
+            severe = ratio >= 0.25 ? min(2, severe + 1) : 0
+            if pressure == 2 { protecting = true }
+        } else {
+            pressure = 0
+            severe = 0
+        }
+        if feedback {
+            stressed = (fraction ?? 0) >= 0.03 || (seconds ?? 0) >= 0.25 ? min(2, stressed + 1) : 0
+        }
+        if severe == 2 || (feedback && ((fraction ?? 0) >= 0.10 || (seconds ?? 0) >= 0.5)) {
             stressed = 0
             healthy = 0
             level = .poor
-        } else if (fraction ?? 0) >= 0.03 || (seconds ?? 0) >= 0.25 {
+        } else if pressure > 0 || stressed > 0 || (protecting && (ratio ?? 0) >= 0.08) {
             healthy = 0
-            stressed = min(2, stressed + 1)
-            if stressed == 2 && level == .good { level = .strained }
-        } else {
-            stressed = 0
+            if (pressure == 2 || stressed == 2) && level == .good { level = .strained }
+        } else if feedback {
             healthy += 1
             if healthy == 6 {
                 level = level == .poor ? .strained : .good
+                if level == .good { protecting = false }
                 healthy = 0
             }
         }
@@ -92,13 +125,15 @@ struct CatAudioSender {
 
     mutating func update(ssrc: UInt?, profile: CatAudioProfile, timestamp: Double?,
                          sequence: UInt64?, loss: Double?, rtt: Double?,
+                         localTime: Double? = nil, sent: Double? = nil, resent: Double? = nil,
                          apply: (UInt, Int) -> Bool = Self.setRate) -> (String?, Int?) {
         if ssrc != identity {
             self = CatAudioSender()
             identity = ssrc
         }
         guard let ssrc, ssrc > 0 else { return (nil, nil) }
-        let fresh = timestamp.map { budget.observe(timestamp: $0, sequence: sequence, loss: loss, rtt: rtt) } ?? false
+        let fresh = budget.observe(timestamp: timestamp, sequence: sequence, loss: loss, rtt: rtt,
+                                   localTime: localTime, sent: sent, resent: resent)
         let next = budget.kbps(profile)
         age += 1
         if applied != next || age >= 10 {
