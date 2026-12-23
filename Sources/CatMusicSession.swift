@@ -106,6 +106,7 @@ public final class CatMusicSession: NSObject, AudioCustomProcessingDelegate, @un
 
     public var isActive: Bool { sync { reader != nil } }
     public var isPaused: Bool { sync { paused } }
+    var mixingMusic: Bool { sync { streaming && reader != nil && !paused && dsp.publishVolume > 0 } }
     public var currentPositionMs: Int { sync { position / 48 } }
     public var isMicMuted: Bool { sync { dsp.micMuted } }
 

@@ -22,6 +22,15 @@ struct CatRTPWindow {
 
     private var previous: [String: Counter] = [:]
 
+    // The SDK and WebRTC have independent clocks. Only an identical cached
+    // counter warrants a short retry. An advancing time with equal bytes is zero.
+    func hasCachedCounter(_ current: [String: Counter]) -> Bool {
+        current.contains { id, value in
+            guard let old = previous[id], let bytes = value.bytes else { return false }
+            return value.timestampUs == old.timestampUs && bytes == old.bytes
+        }
+    }
+
     mutating func measure(_ current: [String: Counter]) -> (kbps: Double?, loss: Double?) {
         defer { previous = current }
         var bitrate: Double?
@@ -159,7 +168,7 @@ final class CatMediaStatistics {
         return Int((seconds * 1000).rounded())
     }
 
-    func sample(room: Room, logicalRoom: String? = nil, profile: CatAudioProfile, event: String, broadcaster: Bool, bgm: Bool) -> CatGatewayTelemetryRequest? {
+    func sample(room: Room, logicalRoom: String? = nil, profile: CatAudioProfile, event: String, broadcaster: Bool, bgm: Bool, waitForFresh: Bool) -> CatGatewayTelemetryRequest? {
         guard let name = room.name, let uid = room.localParticipant.identity?.stringValue else { return nil }
         let enabled = room.localParticipant.isMicrophoneEnabled()
         let local = room.localParticipant.localAudioTracks.filter { $0.source == .microphone && !$0.isMuted }
@@ -169,6 +178,7 @@ final class CatMediaStatistics {
         var playout = [String: CatReceiverWindow.Stats]()
         var resent = [String: CatRTPWindow.Counter]()
         var rtts = [Double](), jitter = [Double]()
+        var path: CatAudioPath?
         var report: RemoteInboundRtpStreamStatistics?
         var ssrc: UInt?
         var compensated = [String: CatConcealmentWindow.Sample]()
@@ -176,13 +186,18 @@ final class CatMediaStatistics {
         for publication in local + remote {
             guard let stats = publication.track?.statistics else { continue }
             let prefix = publication.sid.stringValue + "/"
-            if let pairId = stats.transportStats?.selectedCandidatePairId,
-               let rtt = stats.iceCandidatePair.first(where: { $0.id == pairId })?.currentRoundTripTime {
-                rtts.append(rtt)
+            let selected = stats.transportStats?.selectedCandidatePairId.flatMap { id in
+                stats.iceCandidatePair.first(where: { $0.id == id })
             }
+            if let rtt = selected?.currentRoundTripTime { rtts.append(rtt) }
             for value in stats.outboundRtpStream {
                 guard publication is LocalTrackPublication, let id = value.ssrc, id > 0 else { continue }
                 ssrc = id
+                if let selected {
+                    path = CatAudioPath(pair: selected.id, time: value.timestamp, responses: selected.responsesReceived,
+                                        rtt: selected.currentRoundTripTime, packets: value.packetsSent,
+                                        wait: value.totalPacketSendDelay, discarded: selected.packetsDiscardedOnSend)
+                }
                 report = stats.remoteInboundRtpStream.filter {
                     CatAudioSender.matches(ssrc: id, outboundID: value.id, source: $0.ssrc, localID: $0.localId)
                 }.max { $0.timestamp < $1.timestamp }
@@ -194,13 +209,17 @@ final class CatMediaStatistics {
                 playout[prefix + value.id] = .init(us: value.timestamp, samples: value.jitterBufferEmittedCount,
                     delay: value.jitterBufferDelay, target: value.jitterBufferTargetDelay, nacks: value.nackCount,
                     concealed: value.concealedSamples, jitter: value.jitter, source: value.ssrc ?? 0)
-                inbound[prefix + value.id] = .init(timestampUs: value.timestamp, bytes: value.bytesReceived,
+                inbound[prefix + value.id + "/" + String(value.ssrc ?? 0)] = .init(timestampUs: value.timestamp, bytes: value.bytesReceived,
                                                   received: value.packetsReceived, lost: value.packetsLost)
                 if let n = value.concealedSamples {
                     compensated[prefix + value.id] = .init(time: value.timestamp, count: n)
                 } else { missingConcealment = true }
                 if let j = value.jitter { jitter.append(j) }
             }
+        }
+        // Return before committing *any* interval or consuming the audio meters.
+        if waitForFresh && ((enabled && tx.hasCachedCounter(outbound)) || rx.hasCachedCounter(inbound)) {
+            return nil
         }
         let upload = tx.measure(enabled ? outbound : [:])
         let retransmit = retries.measure(enabled ? resent : [:]).kbps
@@ -210,7 +229,8 @@ final class CatMediaStatistics {
         let (state, target) = sender.update(ssrc: enabled ? ssrc : nil, profile: profile,
             timestamp: report?.timestamp, sequence: report?.roundTripTimeMeasurements,
             loss: report?.fractionLost, rtt: report?.roundTripTime,
-            localTime: localTime, sent: upload.kbps, resent: retransmit)
+            localTime: localTime, sent: upload.kbps, resent: retransmit,
+            path: outbound.count == 1 ? path : nil, music: bgm)
         var aec: Bool?
         if enabled {
             switch AudioManager.shared.audioProcessingState.echoCancellation.effective {

@@ -36,7 +36,11 @@ struct CatReceiverWindow {
             } else { plc = nil }
             // Bursts with late packets benefit from a little extra time.
             // Persistent loss without much arrival variation does not.
-            if jitter >= 0.025 || (jitter >= 0.008 && (plc ?? 0) > 0.025) {
+            if jitter >= 0.065 && (plc ?? 0) >= 0.08 {
+                healthy = 0
+                bad = 0
+                floor = max(80, floor)
+            } else if jitter >= 0.025 || (jitter >= 0.008 && (plc ?? 0) > 0.025) {
                 healthy = 0
                 bad += 1
                 if bad >= 2 {

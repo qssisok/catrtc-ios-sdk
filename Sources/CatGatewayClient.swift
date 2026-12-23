@@ -17,7 +17,7 @@ public struct CatGatewayTokenRequest: Codable, Sendable {
         roomId: String,
         scene: String = "party_voice",
         platform: String = "ios",
-        sdkVersion: String = "1.7.0",
+        sdkVersion: String = "1.8.0",
         deviceModel: String = "iPhone",
         osVersion: String = "18.0",
         preferSoundCard: Bool = false,
@@ -93,6 +93,9 @@ public struct CatGatewayTelemetryRequest: Codable, Sendable {
     public internal(set) var neuralNsEnabled: Bool?
     public internal(set) var callID: String?
     public internal(set) var sampleSeq: Int?
+    public internal(set) var sampledAtMs: Int64?
+    public internal(set) var uploadAttempt: Int?
+    public internal(set) var replayed: Bool?
     public internal(set) var joinMs: Int?
     public internal(set) var firstAudioMs: Int?
     public internal(set) var reconnectCount: Int?
@@ -194,6 +197,9 @@ public struct CatGatewayTelemetryRequest: Codable, Sendable {
         case neuralNsEnabled = "neural_ns_enabled"
         case callID = "call_id"
         case sampleSeq = "sample_seq"
+        case sampledAtMs = "sampled_at_ms"
+        case uploadAttempt = "upload_attempt"
+        case replayed
         case joinMs = "join_ms"
         case firstAudioMs = "first_audio_ms"
         case reconnectCount = "reconnect_count"
@@ -473,10 +479,14 @@ public final class CatGatewayClient {
     }
 
     func uploadTelemetry(_ telemetry: CatGatewayTelemetryRequest, token: String) async -> Bool {
+        await sendTelemetry(telemetry, token: token) == .rejoin
+    }
+
+    func sendTelemetry(_ telemetry: CatGatewayTelemetryRequest, token: String) async -> CatTelemetryResult {
         struct Hint: Decodable { let rejoin_required: Bool? }
         guard appID == nil || (userID == telemetry.uid &&
             CatTokenExpiryMonitor.matches(token, app: appID, room: telemetry.roomId, uid: telemetry.uid))
-        else { return false }
+        else { return .rejected }
         var req = URLRequest(url: baseURL.appendingPathComponent("v2/rtc/telemetry"))
         req.httpMethod = "POST"
         req.timeoutInterval = 2.0
@@ -484,11 +494,25 @@ public final class CatGatewayClient {
         req.setValue(appID, forHTTPHeaderField: "X-CatRTC-App-ID")
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         req.setValue(telemetry.uid, forHTTPHeaderField: "X-Keke-UID")
-        req.httpBody = try? JSONEncoder().encode(telemetry)
-        guard let (data, response) = try? await urlSession.data(for: req, delegate: CatNoRedirect.shared),
-              (response as? HTTPURLResponse)?.statusCode == 200,
-              let envelope = try? JSONDecoder().decode(GatewayEnvelope<Hint>.self, from: data),
-              envelope.code == 0 else { return false }
-        return envelope.data?.rejoin_required == true
+        do {
+            req.httpBody = try JSONEncoder().encode(telemetry)
+            let (data, response) = try await urlSession.data(for: req, delegate: CatNoRedirect.shared)
+            guard let status = (response as? HTTPURLResponse)?.statusCode else { return .rejected }
+            switch status {
+            case 408, 425, 429, 500...599: return .retry
+            case 200:
+                let envelope = try JSONDecoder().decode(GatewayEnvelope<Hint>.self, from: data)
+                guard envelope.code == 0 else { return .rejected }
+                return envelope.data?.rejoin_required == true ? .rejoin : .accepted
+            default: return .rejected
+            }
+        } catch let error as URLError {
+            switch error.code {
+            case .timedOut, .notConnectedToInternet, .networkConnectionLost, .cannotFindHost,
+                 .dnsLookupFailed, .cannotConnectToHost, .resourceUnavailable:
+                return .retry
+            default: return .rejected
+            }
+        } catch { return .rejected }
     }
 }

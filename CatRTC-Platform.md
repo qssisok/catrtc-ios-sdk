@@ -1,4 +1,4 @@
-# CatRTC 1.7.0 开发者平台与服务端签票
+# CatRTC 1.8.0 开发者平台与服务端签票
 
 这份指南面向负责账号鉴权、语聊房、回调和质量监控的后端开发者。客户端接入前，先在开发者工作台 `/developer` 确认应用环境、音质档位与配额。使用平台分配的 HTTPS 网关，下文示例中的域名和业务标识仅作演示。
 
@@ -232,7 +232,7 @@ Authorization: Bearer <access_key_id>.<access_key_secret>
 | `tx_bytes`、`rx_bytes` | 按上行或下行 kbps 乘采样间隔毫秒再除以 8，逐样本取整累加的估算值 |
 | `started_at`、`as_of` | 统计起点与查询快照时间 |
 
-计量基于客户端上报。缺失速率无法推算实际流量，重传、协议开销和长时间断网可能使结果与网络账单不同。请将其用于运营核对，财务结算应另核对计费记录。
+上述采样时长和估算流量基于客户端上报。标记为补报的采样及其后的第一个间隔不计入流量。缺失速率无法推算实际流量，重传、协议开销和长时间断网可能使结果与网络账单不同。查询 `/usage` 时，`day`、`connected_ms`、`amount_micro_cny` 表示当天 UTC 账期的服务端统计。请通过第 9 节的签名回调账单核对。
 
 可在 `/developer/inspector` 查看本应用的水晶球，或使用以下只读接口。时间范围参数 `from_ms`、`to_ms` 采用 Unix 毫秒。历史数据受可用采样、保留窗口和存储容量限制。
 
@@ -258,7 +258,7 @@ Authorization: Bearer <access_key_id>.<access_key_secret>
 }
 ```
 
-事件通过 POST 发送 JSON，字段为 `event_id`、`app_id`、`event`、`timestamp`、`data`。支持 `room.join`、`room.leave`、`mic.grant`、`mic.revoke`、`room.kick`、`room.close`、`room.open`、`moderation.result`、`route.changed`。数据按事件包含房间、用户、审核结果或路由变化等字段。事件正文的 `timestamp` 是事件时间，验签使用请求头中的投递时间。
+事件通过 POST 发送 JSON，字段为 `event_id`、`app_id`、`event`、`timestamp`、`data`。支持 `room.join`、`room.leave`、`mic.grant`、`mic.revoke`、`room.kick`、`room.close`、`room.open`、`moderation.result`、`route.changed`、`billing.alert`。数据按事件包含房间、用户、审核结果或路由变化等字段。事件正文的 `timestamp` 是事件时间，验签使用请求头中的投递时间。
 
 以下 Python 示例使用未经解析或重新编码的原始请求体。先按接收端绑定的应用选择密钥，验签后再处理正文。
 
@@ -286,9 +286,9 @@ def verify_callback(raw: bytes, headers, app_id: str, secret: str):
     return event
 ```
 
-以 `(app_id, event_id)` 建立唯一约束，将事件和待处理任务可靠入库后快速返回 2xx，重复事件直接应答成功。每次投递超时 5 秒。遇传输错误、408、429 或 5xx，平台分别等待约 300 毫秒和 1 秒后重试，合计最多三次。重试保持事件 ID，重新计算投递时间和签名。
+以 `(app_id, event_id)` 建立唯一约束，将事件和待处理任务可靠入库后快速返回 2xx，重复事件直接应答成功。订阅 `billing.alert` 可接收预算告警，载荷中包含 UTC 账期 `day`、类别 `kind` 与 `message`。每次投递超时 5 秒。发生传输错误、408、429 或 5xx 时，正常运行期间依次等待约 300 毫秒、1 秒、5 秒、30 秒、60 秒，合计最多尝试 6 次。重试沿用事件 ID 并更新投递时间和签名。
 
-回调为尽力投递，队列有界且保存在内存。平台重启、队列满、应用停用或轮换回调密钥时可能丢失待投递事件。定期与 `/rooms`、`/usage`、`/audit` 核对状态，重要业务以自身持久记录为准。
+启用持久存储后，平台按应用排队，重启或主备接管时可续投，可能重复交付。单个应用最多排队 128 条，平台合计最多 512 条。队列已满、持久化异常、重试用尽、应用停用或轮换回调密钥时可能无法交付。可查 `/audit`，并定期与 `/rooms`、`/usage` 和 `/billing` 核对，重要业务状态以自身持久记录为准。
 
 ## 7. 常见错误
 
@@ -303,3 +303,51 @@ def verify_callback(raw: bytes, headers, app_id: str, secret: str):
 | 500、503 | 查询现有状态及审计日志，设置有上限的退避重试。创建凭证或轮换密钥遇到超时时，先确认请求是否已生效 |
 
 上线前分别用两个测试 AppID 和相同房号、UID 做交叉验证，包括跨应用签票拒绝、房间数据不可互查、禁麦与移除仅影响当前应用、Webhook 身份匹配、用量与质量采样按应用核对。确认测试环境的 AppID 和密钥均未进入生产配置。
+
+## 8. 企业账号与项目
+
+同一企业可管理多个项目，每个 AppID 只归属一个企业。平台管理员分配项目后，再创建成员并显式勾选授权项目。成员仅能查看该企业内获授权的应用。同一个人的角色对获授权的项目一致，服务端 Access Key 仍只作用于单个应用。
+
+| 接口 | 请求与结果 |
+|---|---|
+| `GET /v1/organizations`、`GET /v1/accounts` | 仅限平台管理员，返回企业或成员列表 |
+| `POST /v1/organizations` | 提交 `name` 和字符串数组 `app_ids`。`PATCH /v1/organizations/{id}` 可更名或追加项目 |
+| `POST /v1/accounts` | 提交 `email`、`organization_id`、`role`、`app_ids`。全平台邮箱唯一，角色可选 `admin`、`developer`、`viewer`。响应中的 `activation_code` 仅显示一次，有效期 24 小时 |
+| `PATCH /v1/accounts/{id}` | 更新 `enabled`、`role`、`app_ids` 或提交 `{"reset":true}` 重置密码。变更会撤销该账号的所有登录会话 |
+| `POST /v1/session` | 首次登录或重置后提交 `email`、新 `password` 与 `activation_code`。后续登录只需邮箱和密码。密码为 12 至 128 个字符 |
+| `PATCH /v1/session` | 提交 `current_password`、`password` 修改密码，随后重新登录 |
+| `DELETE /v1/session` | 撤销当前会话 |
+
+使用 HTTPS 发送 JSON。账号登录成功时，`data.token` 是管理会话令牌，有效期 8 小时，具体到期时间见 `data.expires_at`。后续管理请求使用 `Authorization: Bearer <session_token>`。同一账号第 9 个有效登录会撤销前 8 个会话。登录态只保存在当前页面内存中。不得将会话令牌当作业务签票密钥或下发给移动端。
+
+## 9. 日账单与工单
+
+以下路径均相对 `/v1/apps/{app}`。查询日使用 UTC 的 `YYYY-MM-DD` 格式，省略时默认当天。账单列出服务时长与模拟金额，测试环境不执行扣款。
+
+| 操作 | 接口与核对方法 |
+|---|---|
+| 日账单 | `GET /billing?day=2026-12-22`。`connected_ms` 是去重后的连接人毫秒，`billable_ms` 是扣除每日免费额度后的计费人毫秒。金额 `amount_micro_cny` 为整数微元，100 万微元等于 1 元 |
+| 明细及导出 | `GET /billing/sessions?day=2026-12-22` 返回 `sessions`、`revision`。与账单对比版本，版本不同时刷新。`GET /billing/export?day=2026-12-22` 下载 CSV，末行是全日合计 |
+| 调整套餐 | 仅平台管理员可 `POST /plan`，提交 `name`、`price_micro_cny_per_minute`、`included_ms`、`budget_micro_cny`、`alert_percent`。新应用默认零费。当日已有连接或待核对事件时次日生效，见 `effective_day` |
+| 结算 | 仅平台管理员可 `POST /billing/settle`，传 `day` 和查询所得的 `revision`。只允许结算已经结束、无未闭合连接、无需复核的 UTC 账期。收到 409 时重新拉取明细，核对变更后再提交 |
+| 预算与工单 | 查询账单返回当日 `alerts` 及该应用的全部 `tickets`。开发者及以上权限可 `POST /tickets` 提交 `subject`、`body`。应用管理员可 `PATCH /tickets`，传 `id`、`status`、`reply`。支持 `open`、`in_progress`、`closed`，请勿写入密钥或个人资料 |
+
+按已验签的媒体节点连接与断开事件计算，事件时间精确到秒。相同 AppID、业务房间和 UID 的重叠连接只计一次，跨天区间按 UTC 午夜拆分。全日合计减去免费额度后，乘以每人分钟单价、除以 60,000，再四舍五入到整数微元。示例中 180,000 人毫秒减免 30,000 人毫秒，单价 240,000 微元，日金额为 600,000 微元，即 0.60 元。
+
+平台标记 `provisional` 时检查 `open_sessions`、`pending_events`，避免把未完整配对的事件当成已确认费用。`settled` 表示快照已锁定，后续迟到事件产生冲突会出现 `requires_review`，应发起复核。预算告警只发送提醒，不中断服务。设为 0 可关闭预算提醒。
+
+`sla.success_percent` 统计通过权限校验后网关签发媒体票的成功率，仅表示签票环节。通话音质请结合水晶球的远端解码、重连、采播停顿、丢包与补偿数据。`sampled_ms`、`tx_bytes`、`rx_bytes` 使用网关收到的有效采样估算。费率与媒体连接时长决定费用，不会按客户端补报次数收取费用。
+
+在账单会话明细中选择「回放」，进入水晶球查看最近 24 小时内保存的遥测。按采样前后跳转、调整播放速度或定位异常。原始客户端时间 `sampled_at_ms` 仅用于排查，网关收报时间 `ts` 用于排序。`replayed` 和 `upload_attempt` 分别指出延迟补报和第几次上报。遥测回放不包含录音。
+
+## 10. 部署范围
+
+内置 HTTPS 入口面向开发者与应用客户端。平台管理员在受保护的管理入口操作企业、账号、套餐和结算。应用管理令牌、Webhooks 与媒体签票凭证各自独立。部署服务端时应为 HTTPS 和媒体 WSS 配置可信证书，并将内部回调、管理和媒体控制端口留在专网。主备模式依赖共享持久卷的独占写入锁，一次仅一个进程提供服务。升级前备份旧目录与独立保管的主密钥。新格式写入后，回滚旧版本需要恢复旧备份。
+
+启用开发者 HTTPS 入口时，一并设置 `CATRTC_PUBLIC_ADDR`、`CATRTC_PUBLIC_HOST`、`CATRTC_PUBLIC_CERT` 和 `CATRTC_PUBLIC_KEY`。主机名不含端口，须与有效证书匹配。内部网关只绑定私网或回环地址。配置 `CATRTC_PLATFORM_FILE` 与独立保管的注册表主密钥和管理员令牌，将 `CATRTC_DEV_MIC_SYNC`、`CATRTC_DASHBOARD_ENABLED` 均关闭。平台管理员只经内网操作。
+
+本轮使用本机证书、独立媒体节点、受控网络与测试价模拟账单。公网域名与证书链、异地共享存储、真实跨地域网络、正式收费均未验收。
+
+为水晶球配置独立的 Redis 持久卷和 AOF。预先做好快照备份和恢复演练。切换写入实例后，按应用、房间、UID、通话和采样序号比对历史记录，再用媒体节点签名事件独立核算时长。节点突然中断可能缺少离房事件，失联旧会话会列入待核对记录，不能按推算时长结算。持久化无法补回启用之前已经丢失的采样。
+
+媒体节点故障时，客户端按最新路由重新取票。所有节点不可用时请求可能返回 503，业务服务需允许在原权限有效期内重新鉴权。已有应用房间在有健康节点后可以继续恢复，新房间仍受熔断保护。主备切换和区域路由都可能存在短暂断音，应以接收端恢复解码判断通话恢复。

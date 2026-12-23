@@ -109,6 +109,50 @@ import LiveKit
 import LiveKitClient
 #endif
 
+// On the main run loop only. A single one-shot timer resets the next
+// interval from the actual sample, even after a delayed WebRTC stats update.
+final class CatFeedbackTimer {
+    enum Step { case complete, retry }
+    private(set) var timer: Timer?
+    private let clock: () -> TimeInterval
+
+    init(clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+        self.clock = clock
+    }
+
+    func start(_ sample: @escaping (Bool) -> Step) {
+        stop()
+        schedule(sample, after: 1)
+    }
+
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+    }
+
+    private func schedule(_ sample: @escaping (Bool) -> Step, after delay: TimeInterval,
+                          deadline: TimeInterval? = nil, remaining: Int = 4) {
+        let next = Timer(fire: Date(timeIntervalSinceNow: delay), interval: 0, repeats: false) { [weak self] fired in
+            guard let self, self.timer === fired else { return }
+            let now = self.clock()
+            let end = deadline ?? now + 0.1
+            let canWait = remaining > 0 && now < end
+            let step = sample(canWait)
+            // Sampling may synchronously notify a host that stops or replaces the room.
+            guard self.timer === fired else { return }
+            if step == .retry && canWait {
+                self.schedule(sample, after: min(0.025, end - now), deadline: end, remaining: remaining - 1)
+            } else {
+                self.schedule(sample, after: 1)
+            }
+        }
+        timer = next
+        RunLoop.main.add(next, forMode: .common)
+    }
+
+    deinit { stop() }
+}
+
 /// Session state and delegate delivery are serialized on main. LiveKit performs
 /// the actual network and audio operations on its own executors.
 public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDelegate, @unchecked Sendable {
@@ -179,9 +223,7 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
     private var publisherRevoked = false
     private var recovering = false
     private var reporter: CatMediaStatistics?
-    private var telemetryTimer: Timer?
-    private var upload: Task<Void, Never>?
-    private var currentUpload: UUID?
+    private let feedback = CatFeedbackTimer()
     private var gateway: CatGatewayClient?
     private var token = ""
     private var activity: (() -> (broadcaster: Bool, bgm: Bool))?
@@ -617,7 +659,7 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
         let replacement = makeRoom(profile: cfg.audioProfile, cryptor: key, stereoSupported: cfg.stereoSupported)
         grantedForMicRequest = false
         room = replacement
-        reporter = CatMediaStatistics()
+        startAudioFeedback()
         publishedOnConnection = false
         publisherRevoked = false
         await previous.disconnect()
@@ -651,11 +693,10 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
 
     // Adaptation runs even for clients that don't configure telemetry uploads.
     private func startAudioFeedback() {
-        guard telemetryTimer == nil else { return }
         reporter = CatMediaStatistics()
-        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.report("stats") }
-        RunLoop.main.add(timer, forMode: .common)
-        telemetryTimer = timer
+        feedback.start { [weak self] waitForFresh in
+            self?.report("stats", waitForFresh: waitForFresh) ?? .complete
+        }
     }
 
     public func startTelemetry(gateway: CatGatewayClient,
@@ -666,13 +707,16 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
         report(call.attachmentEvent)
     }
 
-    private func report(_ event: String) {
+    @discardableResult
+    private func report(_ event: String, waitForFresh: Bool = false) -> CatFeedbackTimer.Step {
+        guard let room, room.connectionState == .connected, let reporter else { return .complete }
         let status = activity?()
-        guard let room, room.connectionState == .connected,
-              var snapshot = reporter?.sample(room: room, logicalRoom: sessionIdentity?.room, profile: profile, event: event,
-                                               broadcaster: status?.broadcaster ?? false,
-                                               bgm: status?.bgm ?? false) else { return }
-        guard gateway != nil else { return }
+        guard self.room === room, self.reporter === reporter else { return .complete }
+        guard var snapshot = reporter.sample(room: room, logicalRoom: sessionIdentity?.room, profile: profile, event: event,
+                                             broadcaster: status?.broadcaster ?? false,
+                                             bgm: music.mixingMusic || status?.bgm == true,
+                                             waitForFresh: waitForFresh) else { return .retry }
+        guard gateway != nil else { return .complete }
         meters.sync(room, preferences: listening)
         let tracks = meters.take(listening)
         music.measure(&snapshot, publishing: canPublish && isPublishing)
@@ -691,47 +735,36 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
         guard isVoiceRoom, profile != .voiceChat, !recovering, micWanted,
               grantedForMicRequest, canPublish, isPublishing, mayPublish?() != false else {
             uplinkWatch = CatUplinkWatch()
-            return
+            return .complete
         }
         if uplinkWatch.stalled(kbps: snapshot.txBitrateKbps, level: snapshot.audioLevel) {
             queueMicrophone(true, restart: true)
         }
+        return .complete
     }
 
     private func enqueue(_ snapshot: CatGatewayTelemetryRequest) {
         guard let gateway else { return }
-        // Under backpressure skip an interval instead of replaying stale metrics.
-        // Keep join/leave ordered even if a previous upload is still in flight.
-        guard snapshot.event != "stats" || currentUpload == nil else { return }
         var snapshot = snapshot
         call.observe(meters.firstPCM)
         call.stamp(&snapshot)
         if let name = gateway.telemetryCarrier, name.utf8.count <= 48 { snapshot.carrier = name }
         let generation = call.id
         let issued = routeVersion
-        let last = upload
-        let id = UUID()
-        currentUpload = id
-        upload = Task { @MainActor [weak self, token] in
-            await last?.value
-            let invalid = await gateway.uploadTelemetry(snapshot, token: token)
-            if invalid, snapshot.event != "leave", let self, self.joined, self.token == token,
-               self.call.id == generation, self.currentUpload == id, self.routeVersion == issued {
-                if let invalidate = self.onRouteInvalidated { invalidate(issued ?? 0) }
-                else if let room = self.room, self.isVoiceRoom { self.migrateDirect(room, invalidated: issued ?? 0) }
-            }
-            if self?.currentUpload == id {
-                self?.currentUpload = nil
-                self?.upload = nil
-            }
-        }
+        call.delivery.submit(snapshot, send: { [token] sample in
+            await gateway.sendTelemetry(sample, token: token)
+        }, onRejoin: { [weak self, weak room, token] in
+            guard let self, let room, self.joined, self.room === room, self.token == token,
+                  self.call.id == generation, self.routeVersion == issued else { return }
+            if let invalidate = self.onRouteInvalidated { invalidate(issued ?? 0) }
+            else if self.isVoiceRoom { self.migrateDirect(room, invalidated: issued ?? 0) }
+        })
     }
 
     private func stopTelemetry(finishing: Bool = true) {
         call.observe(meters.firstPCM)
         meters.clear()
-        telemetryTimer?.invalidate()
-        telemetryTimer = nil
+        feedback.stop()
         if finishing, let id = sessionIdentity, reporter != nil {
             enqueue(CatGatewayTelemetryRequest(roomId: id.room, uid: id.uid, event: "leave"))
         }

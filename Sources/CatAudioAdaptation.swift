@@ -1,7 +1,46 @@
 import Foundation
 
-/// Level is a budget, not a throughput measurement. Only fresh publisher feedback
-/// and same-source retransmission counters can change it.
+/// Local publisher ICE and RTP clocks advance independently of RTCP. During
+/// congestion RTCP can lag several seconds behind already queued audio.
+struct CatAudioPath {
+    let pair: String
+    let time: Double
+    let responses: UInt64?
+    let rtt: Double?
+    let packets: UInt64?
+    let wait: Double?
+    let discarded: UInt?
+
+    func pressure(after previous: Self?) -> CatAudioBudget.Level? {
+        guard time.isFinite, !pair.isEmpty else { return nil }
+        let old = previous.flatMap { $0.pair == pair ? $0 : nil }
+        if let old, old.time >= time { return nil }
+        var warning = false
+        if let rtt, rtt.isFinite, rtt > 0, let responses, responses > 0,
+           responses > (old?.responses ?? 0) {
+            if rtt >= 0.45 { return .poor }
+            warning = rtt >= 0.25
+        }
+        // Never subtract counters from different pairs or across long gaps.
+        if let old, time - old.time < 5_000_000, let packets, let count = old.packets,
+           packets >= count {
+            let sent = Double(packets - count)
+            if let discarded, let before = old.discarded, discarded > before {
+                let lost = Double(discarded - before)
+                if lost >= 3 && lost / (sent + lost) >= 0.1 { return .poor }
+                warning = true
+            }
+            if sent >= 8, let wait, wait.isFinite, let before = old.wait, before >= 0, wait >= before {
+                let delay = (wait - before) / sent
+                if delay >= 0.06 { return .poor }
+                warning = warning || delay >= 0.03
+            }
+        }
+        return warning ? .strained : nil
+    }
+}
+
+/// Level is a budget, not a throughput measurement.
 struct CatAudioBudget {
     enum Level: String { case good, strained, poor }
     private(set) var level = Level.good
@@ -19,6 +58,7 @@ struct CatAudioBudget {
         }
     }
 
+    private var previousPath: CatAudioPath?
     private var retryTime: Double?
     private var pressure = 0
     private var severe = 0
@@ -27,7 +67,12 @@ struct CatAudioBudget {
     // A delivered retry can hide loss in RTCP. Count only deltas from the
     // current sender, independently from the remote-inbound clock.
     mutating func observe(timestamp: Double?, sequence: UInt64?, loss: Double?, rtt: Double?,
-                          localTime: Double? = nil, sent: Double? = nil, resent: Double? = nil) -> Bool {
+                          localTime: Double? = nil, sent: Double? = nil, resent: Double? = nil,
+                          path: CatAudioPath? = nil, music: Bool = false) -> Bool {
+        let pressureSignal = path?.pressure(after: previousPath)
+        if let path, path.time.isFinite, previousPath?.pair != path.pair || path.time > (previousPath?.time ?? 0) {
+            previousPath = path
+        }
         let fraction = loss.flatMap { (0...1).contains($0) ? $0 : nil }
         let seconds = rtt.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
         var feedback = false
@@ -53,7 +98,7 @@ struct CatAudioBudget {
                 ratio = resent / sent
             }
         }
-        guard feedback || ratio != nil else { return false }
+        guard feedback || ratio != nil || pressureSignal != nil else { return false }
         if let ratio {
             pressure = ratio >= 0.18 ? min(2, pressure + 1) : 0
             severe = ratio >= 0.25 ? min(2, severe + 1) : 0
@@ -65,13 +110,18 @@ struct CatAudioBudget {
         if feedback {
             stressed = (fraction ?? 0) >= 0.03 || (seconds ?? 0) >= 0.25 ? min(2, stressed + 1) : 0
         }
-        if severe == 2 || (feedback && ((fraction ?? 0) >= 0.10 || (seconds ?? 0) >= 0.5)) {
+        // While mixing, do not wait for a second retry-heavy interval. A
+        // subsequent isolated warning also cancels an optimistic recovery.
+        if pressureSignal == .poor || (music && (ratio ?? 0) >= 0.25) ||
+            severe == 2 || (feedback && ((fraction ?? 0) >= 0.10 || (seconds ?? 0) >= 0.5)) {
             stressed = 0
             healthy = 0
             level = .poor
-        } else if pressure > 0 || stressed > 0 || (protecting && (ratio ?? 0) >= 0.08) {
+        } else if pressureSignal == .strained || pressure > 0 || stressed > 0 || (protecting && (ratio ?? 0) >= 0.08) {
             healthy = 0
-            if (pressure == 2 || stressed == 2) && level == .good { level = .strained }
+            if (pressure == 2 || stressed == 2 || (music && (pressureSignal != nil || pressure > 0 || stressed > 0))) && level == .good {
+                level = .strained
+            }
         } else if feedback {
             healthy += 1
             if healthy == 6 {
@@ -126,6 +176,7 @@ struct CatAudioSender {
     mutating func update(ssrc: UInt?, profile: CatAudioProfile, timestamp: Double?,
                          sequence: UInt64?, loss: Double?, rtt: Double?,
                          localTime: Double? = nil, sent: Double? = nil, resent: Double? = nil,
+                         path: CatAudioPath? = nil, music: Bool = false,
                          apply: (UInt, Int) -> Bool = Self.setRate) -> (String?, Int?) {
         if ssrc != identity {
             self = CatAudioSender()
@@ -133,7 +184,7 @@ struct CatAudioSender {
         }
         guard let ssrc, ssrc > 0 else { return (nil, nil) }
         let fresh = budget.observe(timestamp: timestamp, sequence: sequence, loss: loss, rtt: rtt,
-                                   localTime: localTime, sent: sent, resent: resent)
+                                   localTime: localTime, sent: sent, resent: resent, path: path, music: music)
         let next = budget.kbps(profile)
         age += 1
         if applied != next || age >= 10 {

@@ -37,7 +37,13 @@ private final class ApplicationExchange: URLProtocol {
             "device_3a_policy": ["aec_mode": "auto", "ai_ns_level": 1, "capture_latency_offset_ms": 0]
         ]
         let bytes = try! JSONSerialization.data(withJSONObject: ["code": 0, "message": "", "data": data])
-        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        let mock = operation == "telemetry" ? url.host?.components(separatedBy: ".").first : nil
+        if mock == "timeout" {
+            client?.urlProtocol(self, didFailWithError: URLError(.timedOut))
+            return
+        }
+        let status = mock.flatMap { Int($0) } ?? 200
+        let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: bytes)
         client?.urlProtocolDidFinishLoading(self)
@@ -71,6 +77,16 @@ final class ApplicationTests: XCTestCase {
         XCTAssertTrue(flag)
         let bad = await g.uploadTelemetry(CatGatewayTelemetryRequest(roomId: "other", uid: "user"), token: cfg.token)
         XCTAssertFalse(bad)
+    }
+
+    func testRejectsFailedAuthorizationAndRetriesTransientTelemetry() async throws {
+        let sample = CatGatewayTelemetryRequest(roomId: "r", uid: "user")
+        for name in ["timeout", "503", "429", "408", "401", "403", "400", "302"] {
+            let g = try gateway(name + ".invalid")
+            let cfg = try await g.fetchJoinSession(roomID: "r")
+            let outcome = await g.sendTelemetry(sample, token: cfg.token)
+            XCTAssertEqual(outcome, ["timeout", "503", "429", "408"].contains(name) ? .retry : .rejected, name)
+        }
     }
 
     func testAppRejectsCrossApplicationAndInsecureEndpoints() async throws {

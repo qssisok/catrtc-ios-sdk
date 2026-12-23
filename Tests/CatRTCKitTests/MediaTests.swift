@@ -22,6 +22,110 @@ final class MediaTests: XCTestCase {
         XCTAssertNil(window.measure(["a": b]).kbps)
     }
 
+    func testCachedCounterRequiresSameSourceAndBytes() {
+        var window = CatRTPWindow()
+        let first = CatRTPWindow.Counter(timestampUs: 1_000_000, bytes: 100, received: nil, lost: nil)
+        let reset = CatRTPWindow.Counter(timestampUs: 1_000_000, bytes: 10, received: nil, lost: nil)
+        let unknown = CatRTPWindow.Counter(timestampUs: 1_000_000, bytes: nil, received: nil, lost: nil)
+        XCTAssertFalse(window.hasCachedCounter(["a": first]))
+        XCTAssertNil(window.measure(["a": first]).kbps)
+        XCTAssertTrue(window.hasCachedCounter(["a": first]))
+        XCTAssertFalse(window.hasCachedCounter(["b": first]))
+        XCTAssertFalse(window.hasCachedCounter(["a": reset]))
+        XCTAssertFalse(window.hasCachedCounter(["a": unknown]))
+        XCTAssertFalse(window.hasCachedCounter([:]))
+        XCTAssertNil(window.measure(["a": reset]).kbps)
+    }
+
+    func testFreshZeroResetAndExpiredRateRemainDistinct() {
+        var window = CatRTPWindow()
+        func point(_ time: Double, _ bytes: UInt64) -> [String: CatRTPWindow.Counter] {
+            ["a": .init(timestampUs: time * 1_000_000, bytes: bytes, received: nil, lost: nil)]
+        }
+        XCTAssertNil(window.measure(point(0, 0)).kbps)
+        XCTAssertEqual(window.measure(point(1, 10_000)).kbps, 80)
+        XCTAssertFalse(window.hasCachedCounter(point(2, 10_000)))
+        XCTAssertEqual(window.measure(point(2, 10_000)).kbps, 0)
+        XCTAssertNil(window.measure(point(3, 1)).kbps)
+        XCTAssertNil(window.measure(point(8, 3)).kbps)
+        XCTAssertEqual(window.measure(point(9, 1_003)).kbps, 8)
+        XCTAssertNil(window.measure(point(9, 1_003)).kbps)
+    }
+
+    @MainActor func testFeedbackWaitsForNewTimestampWithoutRepeatingRate() async throws {
+        let clock = CatFeedbackTimer(clock: { 0 })
+        defer { clock.stop() }
+        var window = CatRTPWindow()
+        var sample = ["a": CatRTPWindow.Counter(timestampUs: 500_000, bytes: 1000, received: nil, lost: nil)]
+        var readings = [Double?]()
+        clock.start { wait in
+            if wait && window.hasCachedCounter(sample) { return .retry }
+            readings.append(window.measure(sample).kbps)
+            return .complete
+        }
+        try XCTUnwrap(clock.timer).fire()
+        try XCTUnwrap(clock.timer).fire()
+        XCTAssertEqual(readings, [nil])
+        sample = ["a": .init(timestampUs: 1_500_000, bytes: 3000, received: nil, lost: nil)]
+        try XCTUnwrap(clock.timer).fire()
+        XCTAssertEqual(readings, [nil, 16])
+        XCTAssertGreaterThan(try XCTUnwrap(clock.timer).fireDate.timeIntervalSinceNow, 0.5)
+        for _ in 0..<5 { try XCTUnwrap(clock.timer).fire() }
+        XCTAssertEqual(readings, [nil, 16, nil])
+    }
+
+    @MainActor func testFeedbackBoundAndDeadline() async throws {
+        var now: TimeInterval = 1
+        let clock = CatFeedbackTimer(clock: { now })
+        defer { clock.stop() }
+        var waits = [Bool]()
+        clock.start { wait in
+            waits.append(wait)
+            return wait ? .retry : .complete
+        }
+        for _ in 0..<6 { try XCTUnwrap(clock.timer).fire() }
+        XCTAssertEqual(waits, [true, true, true, true, false, true])
+        now += 0.101
+        try XCTUnwrap(clock.timer).fire()
+        XCTAssertEqual(waits.last, false)
+        XCTAssertGreaterThan(try XCTUnwrap(clock.timer).fireDate.timeIntervalSinceNow, 0.5)
+    }
+
+    @MainActor func testFeedbackReplacementAndLeaveCancelPendingWork() async throws {
+        let clock = CatFeedbackTimer()
+        var old = 0, current = 0
+        clock.start { _ in old += 1; return .retry }
+        try XCTUnwrap(clock.timer).fire()
+        let pending = try XCTUnwrap(clock.timer)
+        clock.start { _ in
+            current += 1
+            clock.stop()
+            return .retry
+        }
+        XCTAssertFalse(pending.isValid)
+        pending.fire()
+        XCTAssertEqual(old, 1)
+        XCTAssertEqual(current, 0)
+        try XCTUnwrap(clock.timer).fire()
+        XCTAssertEqual(current, 1)
+        XCTAssertNil(clock.timer)
+    }
+
+    @MainActor func testFeedbackDoesNotRearmOverReplacement() async throws {
+        let clock = CatFeedbackTimer()
+        defer { clock.stop() }
+        var old = 0, current = 0
+        clock.start { _ in
+            old += 1
+            clock.start { _ in current += 1; return .complete }
+            return .retry
+        }
+        try XCTUnwrap(clock.timer).fire()
+        try XCTUnwrap(clock.timer).fire()
+        XCTAssertEqual(old, 1)
+        XCTAssertEqual(current, 1)
+    }
+
     func testUplinkStallRequiresRealAudioAndMeasuredZeros() {
         var watch = CatUplinkWatch()
         for _ in 0..<5 {

@@ -2,6 +2,7 @@ import Foundation
 
 /// Main queue state shared by all attempts within one explicit join.
 final class CatCallQuality {
+    let delivery = CatTelemetryQueue()
     let id = UUID().uuidString
     private let start: TimeInterval
     private var joined: Int?
@@ -27,6 +28,7 @@ final class CatCallQuality {
         sequence += 1
         request.callID = id
         request.sampleSeq = sequence
+        request.sampledAtMs = Int64(Date().timeIntervalSince1970 * 1000)
         request.joinMs = joined
         request.firstAudioMs = audio
         request.reconnectCount = reconnects
