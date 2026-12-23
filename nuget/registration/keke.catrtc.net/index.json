@@ -4,9 +4,9 @@
   "items": [
     {
       "@id": "https://qssisok.github.io/catrtc-ios-sdk/nuget/registration/keke.catrtc.net/index.json#page/0",
-      "count": 10,
+      "count": 11,
       "lower": "1.0.0-alpha.1",
-      "upper": "1.7.0",
+      "upper": "1.8.0",
       "parent": "https://qssisok.github.io/catrtc-ios-sdk/nuget/registration/keke.catrtc.net/index.json",
       "items": [
         {
@@ -522,6 +522,58 @@
             ]
           },
           "packageContent": "https://qssisok.github.io/catrtc-ios-sdk/nuget/flat/keke.catrtc.net/1.7.0/keke.catrtc.net.1.7.0.nupkg",
+          "registration": "https://qssisok.github.io/catrtc-ios-sdk/nuget/registration/keke.catrtc.net/index.json",
+          "listed": true
+        },
+        {
+          "@id": "https://qssisok.github.io/catrtc-ios-sdk/nuget/registration/keke.catrtc.net/1.8.0.json",
+          "@type": "Package",
+          "catalogEntry": {
+            "@id": "https://qssisok.github.io/catrtc-ios-sdk/nuget/registration/keke.catrtc.net/metadata-1.8.0.json",
+            "@type": "PackageDetails",
+            "id": "Keke.CatRTC.Net",
+            "version": "1.8.0",
+            "authors": "Keke Audio Team",
+            "description": "CatRTC Windows voice rooms with WASAPI shared media audio, encrypted LiveKit tracks, seat controls and WebRTC statistics.",
+            "tags": [
+              "rtc",
+              "webrtc",
+              "audio",
+              "opus",
+              "asio",
+              "wasapi",
+              "livekit",
+              "catrtc"
+            ],
+            "licenseExpression": "MIT",
+            "licenseUrl": "https://licenses.nuget.org/MIT",
+            "listed": true,
+            "packageContent": "https://qssisok.github.io/catrtc-ios-sdk/nuget/flat/keke.catrtc.net/1.8.0/keke.catrtc.net.1.8.0.nupkg",
+            "dependencyGroups": [
+              {
+                "targetFramework": "net8.0-windows10.0.20348",
+                "dependencies": [
+                  {
+                    "id": "Livekit.Rtc.Dotnet",
+                    "range": "[0.1.8, )"
+                  },
+                  {
+                    "id": "NAudio",
+                    "range": "[2.2.1, )"
+                  },
+                  {
+                    "id": "NAudio.Asio",
+                    "range": "[2.2.1, )"
+                  },
+                  {
+                    "id": "NAudio.Wasapi",
+                    "range": "[2.2.1, )"
+                  }
+                ]
+              }
+            ]
+          },
+          "packageContent": "https://qssisok.github.io/catrtc-ios-sdk/nuget/flat/keke.catrtc.net/1.8.0/keke.catrtc.net.1.8.0.nupkg",
           "registration": "https://qssisok.github.io/catrtc-ios-sdk/nuget/registration/keke.catrtc.net/index.json",
           "listed": true
         }
