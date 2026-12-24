@@ -7,3 +7,4 @@ xcuserdata/
 *.xcworkspace
 DerivedData/
 Native/*.xcframework/
+Examples/

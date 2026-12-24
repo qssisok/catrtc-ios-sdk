@@ -1,10 +1,10 @@
-// swift-tools-version: 6.2
+// swift-tools-version: 5.9
 import PackageDescription
 
 let package = Package(
     name: "CatRTCKit",
     platforms: [
-        .iOS(.v14),
+        .iOS(.v15),
         .macOS(.v13)
     ],
     products: [
@@ -46,5 +46,5 @@ let package = Package(
             path: "Tests/CatRTCKitTests"
         )
     ],
-    swiftLanguageModes: [.v5]
+    swiftLanguageVersions: [.v5]
 )

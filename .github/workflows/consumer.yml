@@ -82,7 +82,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/Client/Sources/Client"
           cd "$RUNNER_TEMP/Client"
           cat > Package.swift <<'SWIFT'
-          // swift-tools-version: 6.2
+          // swift-tools-version: 5.9
           import PackageDescription
           let package = Package(
               name: "Client",
