@@ -41,6 +41,7 @@ final class CatRemoteMeters {
     private struct Tap {
         let uid: String
         let track: RemoteAudioTrack
+        let publication: TrackPublication
         let meter: CatCaptureLevel
     }
     private var taps: [ObjectIdentifier: Tap] = [:]
@@ -61,9 +62,17 @@ final class CatRemoteMeters {
                 guard let track = publication.track as? RemoteAudioTrack else { continue }
                 let key = ObjectIdentifier(track)
                 keep.insert(key)
+                if let old = taps[key], old.publication !== publication || old.uid != uid {
+                    if let t = old.meter.firstPCM { earliest = min(earliest ?? t, t) }
+                    old.track.remove(audioRenderer: old.meter)
+                    taps.removeValue(forKey: key)
+                }
                 if reapply || taps[key] == nil { track.volume = preferences.gain(uid) }
-                if taps[key] == nil {
-                    let tap = Tap(uid: uid, track: track, meter: CatCaptureLevel())
+                if let tap = taps[key] {
+                    tap.meter.setPublicationMuted(publication.isMuted)
+                } else {
+                    let tap = Tap(uid: uid, track: track, publication: publication, meter: CatCaptureLevel())
+                    tap.meter.setPublicationMuted(publication.isMuted)
                     track.add(audioRenderer: tap.meter)
                     taps[key] = tap
                 }
@@ -74,6 +83,12 @@ final class CatRemoteMeters {
             tap.track.remove(audioRenderer: tap.meter)
             taps.removeValue(forKey: key)
         }
+    }
+
+    func setPublicationMuted(_ muted: Bool, publication: TrackPublication, track: RemoteAudioTrack) {
+        guard let tap = taps[ObjectIdentifier(track)], tap.publication === publication,
+              publication.track === track, publication.isMuted == muted else { return }
+        tap.meter.setPublicationMuted(muted)
     }
 
     func clear() {

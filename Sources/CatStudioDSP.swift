@@ -99,11 +99,13 @@ final class CatStudioDSP {
         peak = nil
     }
 
-    func process(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>?, frames: Int, rate: Int) {
+    func process(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>?, frames: Int, rate: Int, direct: Bool = false) {
         guard frames > 0, rate >= 8000, rate <= 48000 else {
             for i in 0..<max(0, frames) { l[i] = 0; r?[i] = 0 }
             return
         }
+        let effect: CatVoiceEffect = direct ? .original : self.effect
+        let reverb: CatReverb = direct ? .off : self.reverb
         channels = r == nil ? 1 : 2
         var energy: Float = 0
         let step = 48000 / rate

@@ -72,13 +72,43 @@ public final class CatMusicSession: NSObject, AudioCustomProcessingDelegate, @un
     private let cleanup = CatVoiceCleanup()
     private var neural: CatNeuralDenoiser?
     private var enhanceVoice = false
+    private let guardDSP = CatCaptureGuard()
+    private var gain = CatVoiceGain()
+    private var plan = CatCaptureSettings().resolve(profile: .musicStereo, route: .init())
+    private var musicSeen = false, feedbackSeen = false, usedReference = false
+    private var processedFrame = false
     var renderHistory: CatRenderHistory { cleanup.history }
 
     func setVoiceCleanup(_ enabled: Bool) {
         let model = enabled ? CatNeuralDenoiser() : nil
-        sync { enhanceVoice = enabled; cleanup.reset(); neural = model }
+        sync { enhanceVoice = enabled; neural = model; resetProcessing() }
         renderHistory.reset()
     }
+    // Called under lock. Leave the independent music queue and mute intent intact.
+    private func resetProcessing() {
+        cleanup.reset()
+        neural?.reset()
+        guardDSP.reset()
+        gain = CatVoiceGain()
+        dsp.resetVoice()
+        dsp.channels = nil
+        processedFrame = false
+        musicSeen = false
+        feedbackSeen = false
+        usedReference = false
+    }
+
+    func configureCapture(_ value: CatCapturePlan, force: Bool = false) {
+        sync {
+            let reconfigure = force || !value.usesSameProcessing(as: plan)
+            plan = value
+            guard reconfigure else { return }
+            if !value.route.isolated || value.direct { dsp.ear = false; monitored = false }
+            resetProcessing()
+            renderHistory.reset()
+        }
+    }
+
     private let lock = NSLock()
     private var localVolume = 80
     private var streaming = false
@@ -132,7 +162,7 @@ public final class CatMusicSession: NSObject, AudioCustomProcessingDelegate, @un
             stopOutputIfIdle()
             return true
         }
-        guard safeOutput, sync({ streaming && !dsp.micMuted }) else { return false }
+        guard safeOutput, sync({ streaming && !dsp.micMuted && !plan.direct }) else { return false }
         do { try startOutput() } catch { return false }
         sync { dsp.ear = true }
         return true
@@ -142,11 +172,10 @@ public final class CatMusicSession: NSObject, AudioCustomProcessingDelegate, @un
         sync {
             streaming = enabled
             if !enabled {
-                cleanup.reset(); neural?.reset()
+                resetProcessing()
                 monitored = false
                 dsp.ear = false
                 dsp.backing.clear()
-                dsp.resetVoice()
                 dsp.sentMusic = false
                 dsp.channels = nil
             }
@@ -156,7 +185,9 @@ public final class CatMusicSession: NSObject, AudioCustomProcessingDelegate, @un
 
     func muteVoice(_ muted: Bool) {
         sync {
-            cleanup.reset(); neural?.reset()
+            // Resetting the denoiser discards a buffered 10 ms of real input.
+            guard dsp.micMuted != muted else { return }
+            resetProcessing()
             dsp.micMuted = muted
             if muted { dsp.ear = false }
         }
@@ -304,7 +335,7 @@ public final class CatMusicSession: NSObject, AudioCustomProcessingDelegate, @un
     // input category. Some devices send no AVAudioEngine configuration
     // notification in that order. Only revive this graph and a playing song.
     func captureRouteDidChange() {
-        sync { cleanup.reset(); neural?.reset() }
+        sync { resetProcessing() }
         renderHistory.reset()
         guard let graph = engine, isActive, !isPaused, !interrupted else { return }
         for delay in [0.15, 0.6, 1.5] {
@@ -387,7 +418,7 @@ public final class CatMusicSession: NSObject, AudioCustomProcessingDelegate, @un
     deinit { timer?.cancel(); stopOutput() }
 
     public func audioProcessingInitialize(sampleRate: Int, channels: Int) {
-        sync { self.sampleRate = sampleRate; cleanup.reset(); neural?.reset(); dsp.resetVoice(); dsp.backing.clear() }
+        sync { self.sampleRate = sampleRate; resetProcessing(); dsp.backing.clear() }
     }
 
     public func audioProcessingProcess(audioBuffer: LKAudioBuffer) {
@@ -399,21 +430,37 @@ public final class CatMusicSession: NSObject, AudioCustomProcessingDelegate, @un
                 }
                 return
             }
-            if enhanceVoice && !dsp.micMuted {
-                cleanup.process(audioBuffer.rawBuffer(forChannel: 0),
-                                audioBuffer.channels == 2 ? audioBuffer.rawBuffer(forChannel: 1) : nil,
-                                frames: audioBuffer.frames, rate: sampleRate, now: ProcessInfo.processInfo.systemUptime)
-                neural?.process(audioBuffer.rawBuffer(forChannel: 0),
-                                audioBuffer.channels == 2 ? audioBuffer.rawBuffer(forChannel: 1) : nil,
-                                frames: audioBuffer.frames, rate: sampleRate)
-            }
-            dsp.process(audioBuffer.rawBuffer(forChannel: 0),
-                        audioBuffer.channels == 2 ? audioBuffer.rawBuffer(forChannel: 1) : nil,
-                        frames: audioBuffer.frames, rate: sampleRate)
+            processCapture(audioBuffer.rawBuffer(forChannel: 0),
+                           audioBuffer.channels == 2 ? audioBuffer.rawBuffer(forChannel: 1) : nil,
+                           frames: audioBuffer.frames)
         }
     }
 
-    public func audioProcessingRelease() { sync { cleanup.reset(); neural?.reset(); dsp.resetVoice(); dsp.backing.clear() } }
+    // Called under the same lock as sample collection. WebRTC provides
+    // planar floats on a PCM16 scale, before the digital accompaniment.
+    func processCapture(_ left: UnsafeMutablePointer<Float>, _ right: UnsafeMutablePointer<Float>?,
+                        frames: Int) {
+        let direct = enhanceVoice && plan.direct
+        if enhanceVoice && !direct && !dsp.micMuted && (80...480).contains(frames) && frames * 100 == sampleRate {
+            processedFrame = true
+            guardDSP.process(left, right, frames: frames, rate: sampleRate, speaker: plan.route.speaker)
+            musicSeen = musicSeen || guardDSP.musicDetected
+            feedbackSeen = feedbackSeen || guardDSP.feedbackSuppressed
+            cleanup.process(left, right, frames: frames, rate: sampleRate,
+                            now: ProcessInfo.processInfo.systemUptime, aec: plan.aec,
+                            ans: plan.ans && !guardDSP.musicDetected)
+            usedReference = usedReference || cleanup.usedReference
+            if plan.ans {
+                neural?.process(left, right, frames: frames, rate: sampleRate, protectMusic: guardDSP.musicDetected)
+            }
+            if plan.agc {
+                gain.process(left, right, frames: frames, protectMusic: guardDSP.musicDetected || guardDSP.feedbackSuppressed)
+            }
+        }
+        dsp.process(left, right, frames: frames, rate: sampleRate, direct: direct)
+    }
+
+    public func audioProcessingRelease() { sync { resetProcessing(); dsp.backing.clear() } }
 
     func measure(_ sample: inout CatGatewayTelemetryRequest, publishing: Bool) {
         let running = engine?.isRunning == true
@@ -427,14 +474,39 @@ public final class CatMusicSession: NSObject, AudioCustomProcessingDelegate, @un
             sample.bgmPublishing = active && dsp.sentMusic
             sample.earMonitoring = active && dsp.ear && running && monitored
             monitored = false
-            sample.voiceEffect = dsp.effect.rawValue
-            sample.reverb = dsp.reverb.rawValue
+            sample.voiceEffect = enhanceVoice && plan.direct ? CatVoiceEffect.original.rawValue : dsp.effect.rawValue
+            sample.reverb = enhanceVoice && plan.direct ? CatReverb.off.rawValue : dsp.reverb.rawValue
             sample.txChannels = active ? dsp.channels : nil
             sample.muted = !active || dsp.micMuted
             let ran = neural?.takeActivity() ?? false
-            sample.neuralNsEnabled = sample.muted || dsp.channels == nil ? nil : ran
-            if sample.muted { sample.nsEnabled = nil }
-            else if enhanceVoice && cleanup.processed && dsp.channels != nil { sample.nsEnabled = true }
+            sample.externalInput = nil
+            sample.soundCardDirect = nil
+            sample.neuralNsEnabled = nil
+            sample.musicDetected = nil
+            sample.feedbackSuppressed = nil
+            if enhanceVoice { sample.soundCardMode = plan.mode.rawValue }
+            if !sample.muted && dsp.channels != nil {
+                sample.neuralNsEnabled = ran
+                if enhanceVoice {
+                    sample.externalInput = plan.route.external
+                    sample.soundCardDirect = plan.direct
+                    if usedReference { sample.aecEnabled = true }
+                    sample.nsEnabled = (sample.nsEnabled == true) || (processedFrame && plan.ans)
+                    sample.agcEnabled = (sample.agcEnabled == true) || (processedFrame && plan.agc)
+                    if processedFrame {
+                        sample.musicDetected = musicSeen
+                        sample.feedbackSuppressed = feedbackSeen
+                    }
+                }
+            } else {
+                sample.nsEnabled = nil
+                sample.aecEnabled = nil
+                sample.agcEnabled = nil
+            }
+            musicSeen = false
+            feedbackSeen = false
+            processedFrame = false
+            usedReference = false
             sample.captureLevel = sample.muted ? nil : dsp.peak
             sample.audioLevel = sample.captureLevel
             dsp.peak = nil

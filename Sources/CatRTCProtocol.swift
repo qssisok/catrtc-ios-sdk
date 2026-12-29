@@ -12,7 +12,7 @@ public enum CatRTCProvider: String, Codable, Sendable {
 public enum CatAudioProfile: String, Codable, Sendable {
     case voiceChat = "voice_chat"       // 48kHz 1ch, 48kbps VOIP, DTX=on
     case musicStereo = "music_stereo"   // 48kHz 2ch, 128kbps AUDIO, 人声/伴奏双轨分离混音
-    case studioDirect = "studio_direct" // 48kHz 2ch, 192kbps AUDIO CBR, 声卡原声直通(3A全关)
+    case studioDirect = "studio_direct" // 48kHz 2ch, 192kbps AUDIO CBR, 声卡优先，须核实输入输出后才旁路
 }
 
 public enum CatRoleType: Int, Sendable {
@@ -142,6 +142,8 @@ public protocol CatRTCEngineProtocol: AnyObject {
 
     func setRoleType(_ role: CatRoleType, completion: @escaping (Bool) -> Void)
     @discardableResult func setAudioProfile(_ profile: CatAudioProfile) -> Bool
+    @discardableResult func setSoundCardMode(_ mode: String) -> Bool
+    @discardableResult func setAudio3A(aec: Bool, ans: Bool, agc: Bool) -> Bool
 
     func setMuteLocalAudioStream(_ mute: Bool)
     @discardableResult func setMuteLocalMicIgnoreMusic(_ mute: Bool) -> Int32
@@ -169,6 +171,8 @@ public protocol CatRTCEngineProtocol: AnyObject {
 }
 
 public extension CatRTCEngineProtocol {
+    @discardableResult func setSoundCardMode(_ mode: String) -> Bool { false }
+    @discardableResult func setAudio3A(aec: Bool, ans: Bool, agc: Bool) -> Bool { false }
     @discardableResult func setMuteRemoteAudioStream(uid: String, mute: Bool) -> Bool { false }
     @discardableResult func setRemoteUserVolume(uid: String, volume: Int) -> Bool { false }
 }

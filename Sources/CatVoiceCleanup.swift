@@ -117,6 +117,7 @@ final class CatVoiceCleanup {
     private var trained = 0
     private var size = 0
     private(set) var processed = false
+    private(set) var usedReference = false
 
     func reset() {
         direct = nil
@@ -126,6 +127,7 @@ final class CatVoiceCleanup {
         gain = 1
         noise = 0
         processed = false
+        usedReference = false
     }
 
     private func subtractEcho(_ channel: UnsafeMutablePointer<Float>, _ count: Int) {
@@ -140,11 +142,12 @@ final class CatVoiceCleanup {
     }
 
     func process(_ left: UnsafeMutablePointer<Float>, _ right: UnsafeMutablePointer<Float>?,
-                 frames n: Int, rate: Int, now: TimeInterval) {
+                 frames n: Int, rate: Int, now: TimeInterval, aec: Bool = true, ans: Bool = true) {
         guard (80...480).contains(n), rate == n * 100 else { return }
         if size != n { reset(); size = n }
         processed = true
-        let length = history.snapshot(frames: n, now: now, into: &search.render)
+        let length = aec ? history.snapshot(frames: n, now: now, into: &search.render) : 0
+        usedReference = length >= n
         search.prepare(length, frame: n)
         // Require the same path on consecutive frames. Fit the secondary
         // reflection against the residual, never against the original mix.
@@ -165,6 +168,7 @@ final class CatVoiceCleanup {
             }
         }
 
+        guard ans else { return }
         // Learn the residual noise floor only from quiet, unpredictable
         // blocks. A speech onset, tonal signal or sustained level rise freezes
         // the estimator. A linked gain preserves the stereo image.

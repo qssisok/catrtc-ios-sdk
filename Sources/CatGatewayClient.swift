@@ -17,7 +17,7 @@ public struct CatGatewayTokenRequest: Codable, Sendable {
         roomId: String,
         scene: String = "party_voice",
         platform: String = "ios",
-        sdkVersion: String = "1.8.0",
+        sdkVersion: String = "1.9.0",
         deviceModel: String = "iPhone",
         osVersion: String = "18.0",
         preferSoundCard: Bool = false,
@@ -85,6 +85,12 @@ public struct CatGatewayTelemetryRequest: Codable, Sendable {
     public let rxBitrateKbps: Double?
     public internal(set) var txTargetKbps: Int?
     public internal(set) var networkState: String?
+    public internal(set) var soundCardMode: String?
+    public internal(set) var soundCardDirect: Bool?
+    public internal(set) var externalInput: Bool?
+    public internal(set) var agcEnabled: Bool?
+    public internal(set) var musicDetected: Bool?
+    public internal(set) var feedbackSuppressed: Bool?
     public internal(set) var nsEnabled: Bool?
     public internal(set) var jitterBufferMs: Int?
     public internal(set) var jitterTargetMs: Int?
@@ -106,7 +112,7 @@ public struct CatGatewayTelemetryRequest: Codable, Sendable {
     public let audioInput: String?
     public let sampleRateHz: Int?
     public let audioRoute: String
-    public let aecEnabled: Bool?
+    public internal(set) var aecEnabled: Bool?
     public let audioProfile: String
     public let platform: String
     public let deviceModel: String
@@ -189,6 +195,12 @@ public struct CatGatewayTelemetryRequest: Codable, Sendable {
         case txBitrateKbps = "tx_bitrate_kbps"
         case txTargetKbps = "tx_target_kbps"
         case networkState = "network_state"
+        case soundCardMode = "sound_card_mode"
+        case soundCardDirect = "sound_card_direct"
+        case externalInput = "external_input"
+        case agcEnabled = "agc_enabled"
+        case musicDetected = "music_detected"
+        case feedbackSuppressed = "feedback_suppressed"
         case nsEnabled = "ns_enabled"
         case jitterBufferMs = "jitter_buffer_ms"
         case jitterTargetMs = "jitter_target_ms"
@@ -330,6 +342,20 @@ private final class CatNoRedirect: NSObject, URLSessionTaskDelegate {
 }
 
 public final class CatGatewayClient {
+    private let capabilityLock = NSLock()
+    private var canBatch = false
+    var supportsTelemetryBatch: Bool {
+        capabilityLock.lock()
+        defer { capabilityLock.unlock() }
+        return canBatch
+    }
+
+    private func updateBatchCapability(_ enabled: Bool) {
+        capabilityLock.lock()
+        canBatch = enabled
+        capabilityLock.unlock()
+    }
+
     public typealias TicketProvider = (_ uid: String, _ roomId: String) async throws -> String
     private let businessTicketProvider: TicketProvider?
     public let appID: String?
@@ -483,6 +509,12 @@ public final class CatGatewayClient {
     }
 
     func sendTelemetry(_ telemetry: CatGatewayTelemetryRequest, token: String) async -> CatTelemetryResult {
+        await sendTelemetryGroup([telemetry], token: token)
+    }
+
+    func sendTelemetryGroup(_ rows: [CatGatewayTelemetryRequest], token: String) async -> CatTelemetryResult {
+        guard let telemetry = rows.first else { return .rejected }
+        let batch = rows.count > 1
         struct Hint: Decodable { let rejoin_required: Bool? }
         guard appID == nil || (userID == telemetry.uid &&
             CatTokenExpiryMonitor.matches(token, app: appID, room: telemetry.roomId, uid: telemetry.uid))
@@ -490,19 +522,33 @@ public final class CatGatewayClient {
         var req = URLRequest(url: baseURL.appendingPathComponent("v2/rtc/telemetry"))
         req.httpMethod = "POST"
         req.timeoutInterval = 2.0
+        if batch {
+            guard rows.count <= 16, rows.allSatisfy({ $0.roomId == telemetry.roomId &&
+                $0.uid == telemetry.uid && $0.callID == telemetry.callID }),
+                let endpoint = req.url, var parts = URLComponents(url: endpoint, resolvingAgainstBaseURL: false) else { return .split }
+            parts.queryItems = [URLQueryItem(name: "batch", value: "1")]
+            guard let url = parts.url else { return .split }
+            req.url = url
+        }
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue(appID, forHTTPHeaderField: "X-CatRTC-App-ID")
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         req.setValue(telemetry.uid, forHTTPHeaderField: "X-Keke-UID")
         do {
-            req.httpBody = try JSONEncoder().encode(telemetry)
+            req.httpBody = try batch ? JSONEncoder().encode(rows) : JSONEncoder().encode(telemetry)
+            if batch && (req.httpBody?.count ?? 0) > 256 * 1024 { return .split }
             let (data, response) = try await urlSession.data(for: req, delegate: CatNoRedirect.shared)
-            guard let status = (response as? HTTPURLResponse)?.statusCode else { return .rejected }
-            switch status {
+            guard let http = response as? HTTPURLResponse else { return .rejected }
+            if batch && [400, 404, 413, 415, 422].contains(http.statusCode) {
+                updateBatchCapability(false)
+                return .split
+            }
+            switch http.statusCode {
             case 408, 425, 429, 500...599: return .retry
             case 200:
                 let envelope = try JSONDecoder().decode(GatewayEnvelope<Hint>.self, from: data)
                 guard envelope.code == 0 else { return .rejected }
+                updateBatchCapability(http.value(forHTTPHeaderField: "X-CatRTC-Telemetry-Batch") == "16")
                 return envelope.data?.rejoin_required == true ? .rejoin : .accepted
             default: return .rejected
             }

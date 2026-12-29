@@ -66,8 +66,29 @@ final class CatCaptureLevel: NSObject, AudioRenderer, @unchecked Sendable {
     }
 
     private var channels: Int?
+    private var publicationMuted = false
+    private var generation: UInt64 = 0
+
+    // This is a remote publication boundary, not a change of local volume.
+    // Preserve the call's first decoded frame, but never carry a partial
+    // interval (or an in-flight render callback) across mute and unmute.
+    func setPublicationMuted(_ muted: Bool) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard publicationMuted != muted else { return }
+        publicationMuted = muted
+        generation &+= 1
+        peak = nil
+        frames = 0
+        channels = nil
+    }
 
     func render(pcmBuffer buffer: AVAudioPCMBuffer) {
+        lock.lock()
+        let epoch = generation
+        let muted = publicationMuted
+        lock.unlock()
+        guard !muted else { return }
         let count = Int(buffer.frameLength)
         let channelCount = Int(buffer.format.channelCount)
         guard count > 0, (1...2).contains(channelCount) else { return }
@@ -90,12 +111,13 @@ final class CatCaptureLevel: NSObject, AudioRenderer, @unchecked Sendable {
         let db = 10 * log10(max(1e-10, energy / Double(count * channelCount)))
         let value = Int(max(0, min(100, (db + 60) * 100 / 60)).rounded())
         lock.lock()
+        defer { lock.unlock() }
+        guard epoch == generation else { return }
         if first == nil { first = ProcessInfo.processInfo.systemUptime }
         if frames == 0 { channels = channelCount }
         else if channels != channelCount { channels = nil }
         frames += count
         peak = max(peak ?? 0, value)
-        lock.unlock()
     }
 
     func consume() -> Int? { drain().level }
@@ -155,7 +177,7 @@ final class CatMediaStatistics {
         case .bluetoothA2DP: return "bluetooth_a2dp"
         case .bluetoothLE: return "bluetooth_le"
         case .headphones, .headsetMic: return "headphones"
-        case .usbAudio: return "usb_soundcard"
+        case .usbAudio, .lineOut: return "usb_soundcard"
         default: return ""
         }
         #else
@@ -279,6 +301,11 @@ final class CatMediaStatistics {
         snapshot.concealedSamples = interval.concealed ?? legacy
         snapshot.emittedSamples = interval.emitted
         if enabled {
+            switch AudioManager.shared.audioProcessingState.autoGainControl.effective {
+            case .disabled: snapshot.agcEnabled = false
+            case .software, .platform, .softwareAndPlatform: snapshot.agcEnabled = true
+            default: break
+            }
             switch AudioManager.shared.audioProcessingState.noiseSuppression.effective {
             case .disabled: snapshot.nsEnabled = false
             case .software, .platform, .softwareAndPlatform: snapshot.nsEnabled = true

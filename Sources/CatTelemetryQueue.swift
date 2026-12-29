@@ -1,12 +1,17 @@
 import Foundation
 
-enum CatTelemetryResult { case accepted, rejoin, retry, rejected }
+enum CatTelemetryResult { case accepted, rejoin, retry, rejected, split }
 
 /// Serial, memory-only outbox for one logical call. Keep the issuing token and
 /// destination with each sample, even when the associated room has migrated.
 final class CatTelemetryQueue: @unchecked Sendable {
     typealias Send = (CatGatewayTelemetryRequest) async -> CatTelemetryResult
+    struct Destination {
+        let gateway: CatGatewayClient
+        let token: String
+    }
     private struct Item {
+        let destination: Destination?
         let sample: CatGatewayTelemetryRequest
         let queued: TimeInterval
         let send: Send
@@ -30,8 +35,8 @@ final class CatTelemetryQueue: @unchecked Sendable {
     }
 
     // Synchronous submission keeps ordering by sampleSeq even when tasks are
-    // scheduled out of order. The single in-flight sample is held by drain().
-    func submit(_ sample: CatGatewayTelemetryRequest, send: @escaping Send,
+    // scheduled out of order. The in-flight group is held by drain().
+    func submit(_ sample: CatGatewayTelemetryRequest, destination: Destination? = nil, send: @escaping Send,
                 onRejoin: @escaping @MainActor () -> Void) {
         lock.lock()
         defer { lock.unlock() }
@@ -45,7 +50,7 @@ final class CatTelemetryQueue: @unchecked Sendable {
             } else if sample.event == "stats" { return }
             else { pending.removeFirst() }
         }
-        pending.append(Item(sample: sample, queued: time, send: send, invalidate: onRejoin))
+        pending.append(Item(destination: destination, sample: sample, queued: time, send: send, invalidate: onRejoin))
         if worker == nil { worker = Task { await self.drain() } }
     }
 
@@ -55,7 +60,7 @@ final class CatTelemetryQueue: @unchecked Sendable {
         return worker
     }
 
-    private func next() -> Item? {
+    private func next() -> [Item]? {
         lock.lock()
         defer { lock.unlock() }
         guard !pending.isEmpty else {
@@ -63,7 +68,21 @@ final class CatTelemetryQueue: @unchecked Sendable {
             finish = nil
             return nil
         }
-        return pending.removeFirst()
+        let first = pending.removeFirst()
+        var group = [first]
+        // Never wait to fill a batch. Bind queued reports to the exact issuing
+        // gateway and media ticket, even during a reconnect or route migration.
+        guard let dest = first.destination, dest.gateway.supportsTelemetryBatch,
+              first.sample.event == "stats", first.sample.callID != nil else { return group }
+        while group.count < 16, let next = pending.first,
+              next.destination?.gateway === dest.gateway, next.destination?.token == dest.token,
+              next.sample.callID == first.sample.callID, next.sample.uid == first.sample.uid,
+              next.sample.roomId == first.sample.roomId,
+              next.sample.event == "stats" || next.sample.event == "leave" {
+            group.append(pending.removeFirst())
+            if next.sample.event == "leave" { break }
+        }
+        return group
     }
 
     private func deadline(_ item: Item) -> TimeInterval {
@@ -77,22 +96,43 @@ final class CatTelemetryQueue: @unchecked Sendable {
     }
 
     private func drain() async {
-        while let item = next() {
-            var sample = item.sample
-            var delay = 0.15
-            for attempt in 1...120 {
-                let time = now()
-                guard time < deadline(item) else { break }
-                sample.uploadAttempt = attempt
-                sample.replayed = attempt > 1 || time - item.queued >= 1
-                let result = await item.send(sample)
-                if result == .rejoin && sample.event != "leave" { await item.invalidate() }
-                guard result == .retry, attempt < 120 else { break }
-                let remaining = deadline(item) - now()
-                guard remaining > delay else { break }
-                await sleep(UInt64(delay * 1_000_000_000))
-                delay = min(2, delay * 2)
+        while let items = next() { await deliver(items) }
+    }
+
+    private func deliver(_ items: [Item]) async {
+        guard let first = items.first, let last = items.last else { return }
+        // A final batch can use the time reserved for leave because it
+        // carries leave itself. Otherwise retain the single-request budget.
+        var delay = 0.15
+        for attempt in 1...120 {
+            let time = now()
+            if time >= first.queued + 120 && items.count > 1 {
+                await deliver(Array(items.dropFirst()))
+                return
             }
+            guard time < deadline(last) else { return }
+            let samples = items.enumerated().map { index, item in
+                var sample = item.sample
+                sample.uploadAttempt = attempt
+                sample.replayed = index < items.count - 1 || attempt > 1 || time - item.queued >= 1
+                return sample
+            }
+            let result: CatTelemetryResult
+            if samples.count > 1, let dest = first.destination {
+                result = await dest.gateway.sendTelemetryGroup(samples, token: dest.token)
+                if result == .split {
+                    for item in items { await deliver([item]) }
+                    return
+                }
+            } else {
+                result = await first.send(samples[0])
+            }
+            if result == .rejoin && last.sample.event != "leave" { await first.invalidate() }
+            guard result == .retry, attempt < 120 else { return }
+            let remaining = deadline(last) - now()
+            guard remaining > delay else { return }
+            await sleep(UInt64(delay * 1_000_000_000))
+            delay = min(2, delay * 2)
         }
     }
 }

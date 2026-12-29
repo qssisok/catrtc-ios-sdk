@@ -151,7 +151,9 @@ final class MediaTests: XCTestCase {
         let call = CatLiveKitTransport.captureOptions(profile: .voiceChat, isVoiceRoom: false)
         XCTAssertEqual(call.echoCancellationMode, .automatic)
         let studio = CatLiveKitTransport.captureOptions(profile: .studioDirect, isVoiceRoom: true)
-        XCTAssertFalse(studio.echoCancellation || studio.autoGainControl || studio.noiseSuppression)
+        XCTAssertTrue(studio.echoCancellation, "The encoding profile alone does not prove an active card")
+        XCTAssertEqual(studio.echoCancellationMode, .software)
+        XCTAssertFalse(studio.autoGainControl || studio.noiseSuppression)
     }
 
     func testMeterAndMissingMetrics() throws {
@@ -169,6 +171,31 @@ final class MediaTests: XCTestCase {
         XCTAssertNil(json["audio_level"])
         XCTAssertNil(json["rx_bitrate_kbps"])
         XCTAssertEqual(json["tx_loss_pct"] as? Int, 0)
+    }
+
+    func testPublicationMuteDiscardsOnlyItsOwnIntervalAndKeepsFirstFrame() throws {
+        let voice = CatCaptureLevel(), music = CatCaptureLevel()
+        let frame = try tone()
+        voice.render(pcmBuffer: frame)
+        music.render(pcmBuffer: frame)
+        let first = try XCTUnwrap(voice.firstPCM)
+        voice.setPublicationMuted(true)
+        voice.render(pcmBuffer: frame)
+        let closed = voice.drain()
+        XCTAssertEqual(closed.frames, 0)
+        XCTAssertNil(closed.level)
+        XCTAssertNil(closed.channels)
+        XCTAssertEqual(voice.firstPCM, first)
+        XCTAssertGreaterThan(try XCTUnwrap(music.consume()), 0)
+        voice.setPublicationMuted(false)
+        XCTAssertNil(voice.consume())
+        voice.render(pcmBuffer: frame)
+        voice.setPublicationMuted(false)
+        let open = voice.drain()
+        XCTAssertEqual(open.frames, 480)
+        XCTAssertGreaterThan(try XCTUnwrap(open.level), 0)
+        XCTAssertEqual(open.channels, 1)
+        XCTAssertEqual(voice.firstPCM, first)
     }
 
     private func tone() throws -> AVAudioPCMBuffer {
@@ -195,18 +222,28 @@ final class MediaTests: XCTestCase {
             for (uid, transport) in [("72001", tx), ("72002", rx)] {
                 let cfg = try await gateway.fetchJoinSession(uid: uid, isOnMic: false, request: request)
                 let cryptor = try CatFrameCryptor(passphrase: XCTUnwrap(cfg.encryptionKey), salt: XCTUnwrap(cfg.encryptionSalt))
+                print("SFU integration connecting room=\(room) uid=\(uid)")
                 try await transport.connect(url: XCTUnwrap(cfg.wsUrl), token: cfg.token, profile: cfg.audioProfile, cryptor: cryptor)
+                print("SFU integration connected uid=\(uid)")
                 XCTAssertFalse(transport.canPublish)
                 transport.startTelemetry(gateway: gateway) { [weak transport] in (transport?.canPublish == true, false) }
             }
             let grant = try await gateway.fetchJoinSession(uid: "72001", isOnMic: true, request: request)
             tx.updateToken(grant.token)
+            // Manual capture has no physical card. Requesting direct here
+            // must preserve software protection and existing seat state.
+            XCTAssertTrue(tx.setSoundCardMode("direct"))
+            XCTAssertTrue(tx.setAudio3A(aec: false, ans: false, agc: false))
             tx.setMicrophonePublishEnabled(true)
             let meter = CatCaptureLevel()
             let buffer = try tone()
             var track: RemoteAudioTrack?
             var peak = 0
-            for _ in 0..<650 {
+            for block in 0..<850 {
+                if block == 440 {
+                    XCTAssertTrue(tx.setSoundCardMode("processed"))
+                    XCTAssertTrue(tx.setAudio3A(aec: true, ans: true, agc: true))
+                }
                 if track == nil {
                     track = rx.room?.remoteParticipants.values.flatMap { $0.audioTracks }.compactMap { $0.track as? RemoteAudioTrack }.first
                     track?.add(audioRenderer: meter)
@@ -241,10 +278,37 @@ final class MediaTests: XCTestCase {
                 let samples = try XCTUnwrap(user["samples"] as? [[String: Any]])
                 let rateKey = (user["uid"] as? String) == "72001" ? "tx_bitrate_kbps" : "rx_bitrate_kbps"
                 XCTAssertTrue(samples.contains { ($0[rateKey] as? Double ?? 0) > 0 })
+                if rateKey == "tx_bitrate_kbps" {
+                    for (mode, enabled) in [("direct", false), ("processed", true)] {
+                        let windows = samples.filter {
+                            $0["sound_card_mode"] as? String == mode &&
+                            $0["sound_card_direct"] as? Bool == false &&
+                            $0["agc_enabled"] as? Bool == enabled &&
+                            $0["ns_enabled"] as? Bool == enabled
+                        }
+                        print("3A inspector \(mode) windows=\(windows.count), direct=\(String(describing: user["sound_card_direct"])), aec=\(String(describing: user["aec_enabled"]))")
+                        XCTAssertFalse(windows.isEmpty, "No verified 3A window for \(mode)")
+                    }
+                }
             }
+            let publication = try XCTUnwrap(rx.room?.remoteParticipants.values.flatMap { $0.audioTracks }
+                .first(where: { $0.track === track }))
             tx.setMicrophonePublishEnabled(false)
             for _ in 0..<40 where tx.isPublishing { try await Task.sleep(nanoseconds: 100_000_000) }
             XCTAssertFalse(tx.isPublishing)
+            for _ in 0..<40 where !publication.isMuted { try await Task.sleep(nanoseconds: 100_000_000) }
+            XCTAssertTrue(publication.isMuted)
+            var mutedSample: CatRemoteAudioSample?
+            rx.onRemoteAudioSample = { sample in
+                if sample.uid == "72001", mutedSample == nil { mutedSample = sample }
+            }
+            for _ in 0..<40 where mutedSample == nil { try await Task.sleep(nanoseconds: 100_000_000) }
+            rx.onRemoteAudioSample = nil
+            let silent = try XCTUnwrap(mutedSample)
+            XCTAssertEqual(silent.decodedFrames, 0)
+            XCTAssertNil(silent.audioLevel)
+            XCTAssertNil(silent.rxChannels)
+            XCTAssertFalse(silent.muted, "Listener did not block this user")
             tx.setMicrophonePublishEnabled(true)
             for _ in 0..<40 where !tx.isPublishing { try await Task.sleep(nanoseconds: 100_000_000) }
             XCTAssertTrue(tx.isPublishing)

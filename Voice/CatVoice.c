@@ -60,6 +60,10 @@ void CatVoiceReset(CatVoiceState *state) {
 }
 
 bool CatVoiceFilter(CatVoiceState *s, float *left, float *right) {
+    return CatVoiceFilterProtected(s, left, right, false);
+}
+
+bool CatVoiceFilterProtected(CatVoiceState *s, float *left, float *right, bool protectMusic) {
     if (!s) return false;
     int channels = right ? 2 : 1;
     if (s->channels != channels) CatVoiceReset(s);
@@ -82,11 +86,11 @@ bool CatVoiceFilter(CatVoiceState *s, float *left, float *right) {
     int tonal = power > 400.0f * channels * kBlock && fabsf(corr) > power * .74f;
     // A noise-only block can still contain considerable high-band energy.
     // Require sustained low speech probability before reducing the floor.
-    if (tonal || speech > .35f || power > 640000.f * channels * kBlock) s->quiet = 0;
+    if (protectMusic || tonal || speech > .35f || power > 640000.f * channels * kBlock) s->quiet = 0;
     else if (s->quiet < 12) ++s->quiet;
     float gain = s->quiet < 8 ? 1 : fminf(1, .35f + 2 * speech);
     if (gain < s->gain) gain = s->gain + .25f * (gain - s->gain);
-    float target = tonal ? .10f : .84f - .46f * speech;
+    float target = protectMusic ? 0.f : tonal ? .10f : .84f - .46f * speech;
     float next = target < s->mix ? target : s->mix + .22f * (target - s->mix);
     for (int ch = 0; ch < channels; ++ch) {
         for (int i = 0; i < kBlock; ++i) {

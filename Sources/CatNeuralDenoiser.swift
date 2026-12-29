@@ -17,12 +17,12 @@ final class CatNeuralDenoiser {
     }
 
     func process(_ left: UnsafeMutablePointer<Float>, _ right: UnsafeMutablePointer<Float>?,
-                 frames: Int, rate: Int) {
+                 frames: Int, rate: Int, protectMusic: Bool = false) {
         guard rate == 48000 && frames == 480 else {
             if primed { reset() }
             return
         }
-        primed = CatVoiceFilter(state, left, right)
+        primed = CatVoiceFilterProtected(state, left, right, protectMusic)
         ran = ran || primed
     }
 

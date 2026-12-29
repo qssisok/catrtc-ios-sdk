@@ -113,6 +113,7 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
     private let tokenExpiryMonitor = CatTokenExpiryMonitor()
 
     public let audioEngine = CatAudioEngine()
+    private let liveEffects = CatRoomEffects()
     public var mixer: CatDualTrackMixer { audioEngine.mixer }
     public let sessionRouter = CatAudioSessionRouter()
 
@@ -305,6 +306,7 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
         stopVolumeReportTimer()
         _ = audioEngine.bgmDecoder.stop()
         audioEngine.effectPool.stopAll()
+        liveEffects.stopAll()
         currentChannelId = ""
 
         Task { @MainActor in
@@ -353,6 +355,16 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
             preferSpeakerphone: true
         )
         return true
+    }
+
+    @discardableResult public func setSoundCardMode(_ mode: String) -> Bool {
+        guard teardownToken == nil else { return false }
+        return (transport as? CatLiveKitTransport)?.setSoundCardMode(mode) ?? false
+    }
+
+    @discardableResult public func setAudio3A(aec: Bool, ans: Bool, agc: Bool) -> Bool {
+        guard teardownToken == nil else { return false }
+        return (transport as? CatLiveKitTransport)?.setAudio3A(aec: aec, ans: ans, agc: agc) ?? false
     }
 
     @discardableResult public func setMusicStereoEnabled(_ enabled: Bool) -> Bool {
@@ -519,14 +531,19 @@ public final class CatRTCEngineManager: CatRTCEngineProtocol, CatSignalEventSink
     @discardableResult
     public func playEffect(key: String, filePath: String, loops: Int, volume: Int) -> Bool {
         guard isConnected else { return false }
+        if transport is CatLiveKitTransport {
+            return liveEffects.play(key: key, path: filePath, loops: loops, volume: volume)
+        }
         return audioEngine.effectPool.playEffect(key: key, filePath: filePath, loops: loops, volume: volume)
     }
 
     public func setEffectVolume(key: String, volume: Int) {
+        if transport is CatLiveKitTransport { liveEffects.setVolume(key, volume); return }
         audioEngine.effectPool.setVolume(key: key, volume: volume)
     }
 
     public func stopEffect(key: String) {
+        if transport is CatLiveKitTransport { liveEffects.stop(key); return }
         audioEngine.effectPool.stopEffect(key: key)
     }
 

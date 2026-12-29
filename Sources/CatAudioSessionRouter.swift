@@ -122,7 +122,12 @@ public final class CatAudioSessionRouter {
 
         // 铁律 (kb/05 第一节第 2 部分)：耳机/声卡模式必须使用 Mode = .default (严禁 .voiceChat)，保留立体声音乐动态！
         let mode: AVAudioSession.Mode = strategy.useDefaultModeForHighFidelity ? .default : .voiceChat
-        var options: AVAudioSession.CategoryOptions = [.allowBluetooth, .allowBluetoothA2DP, .mixWithOthers]
+        var options: AVAudioSession.CategoryOptions = [.allowBluetoothA2DP, .mixWithOthers]
+        #if compiler(>=6.2)
+        options.insert(.allowBluetoothHFP)
+        #else
+        options.insert(.allowBluetooth)
+        #endif
         if strategy.routeKind == .builtInSpeakerphone {
             options.insert(.defaultToSpeaker)
         }

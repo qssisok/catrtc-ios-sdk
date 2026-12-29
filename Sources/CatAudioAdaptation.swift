@@ -48,13 +48,17 @@ struct CatAudioBudget {
     private var stressed = 0
     private var lastSequence: UInt64?
     private var lastTime: Double?
+    private var lastHeavyLoss: Double?
+    private var burstLimited = false
 
     func kbps(_ profile: CatAudioProfile) -> Int {
         let full = profile == .voiceChat ? 48 : (profile == .musicStereo ? 128 : 192)
         switch level {
         case .good: return full
         case .strained: return full * 3 / 4
-        case .poor: return full / 2
+        case .poor:
+            if burstLimited && profile != .voiceChat { return profile == .musicStereo ? 40 : 48 }
+            return full / 2
         }
     }
 
@@ -68,7 +72,7 @@ struct CatAudioBudget {
     // current sender, independently from the remote-inbound clock.
     mutating func observe(timestamp: Double?, sequence: UInt64?, loss: Double?, rtt: Double?,
                           localTime: Double? = nil, sent: Double? = nil, resent: Double? = nil,
-                          path: CatAudioPath? = nil, music: Bool = false) -> Bool {
+                          path: CatAudioPath? = nil, music: Bool = false, protectBursts: Bool = false) -> Bool {
         let pressureSignal = path?.pressure(after: previousPath)
         if let path, path.time.isFinite, previousPath?.pair != path.pair || path.time > (previousPath?.time ?? 0) {
             previousPath = path
@@ -86,6 +90,7 @@ struct CatAudioBudget {
             lastTime = t
             feedback = true
         }
+        var active = false
         var ratio: Double?
         if let t = localTime, t.isFinite, retryTime.map({ t > $0 }) ?? true {
             if let previous = retryTime, t - previous >= 5_000_000 {
@@ -94,11 +99,21 @@ struct CatAudioBudget {
                 healthy = 0
             }
             retryTime = t
-            if let sent, sent.isFinite, sent >= 16, let resent, (0...sent).contains(resent) {
-                ratio = resent / sent
+            if let sent, sent.isFinite, sent >= 16 {
+                active = true
+                if let resent, (0...sent).contains(resent) { ratio = resent / sent }
             }
         }
         guard feedback || ratio != nil || pressureSignal != nil else { return false }
+        // Only a new remote report for an active publisher can lower the
+        // music cap below "poor". Ignore receiver loss and repeated polls.
+        if protectBursts, feedback, active, let t = timestamp, let fraction, fraction >= 0.10 {
+            if fraction >= 0.30 || lastHeavyLoss.map({ t - $0 <= 5_000_000 }) == true {
+                burstLimited = true
+                protecting = true
+            }
+            lastHeavyLoss = t
+        }
         if let ratio {
             pressure = ratio >= 0.18 ? min(2, pressure + 1) : 0
             severe = ratio >= 0.25 ? min(2, severe + 1) : 0
@@ -122,10 +137,18 @@ struct CatAudioBudget {
             if (pressure == 2 || stressed == 2 || (music && (pressureSignal != nil || pressure > 0 || stressed > 0))) && level == .good {
                 level = .strained
             }
+        } else if burstLimited && feedback && (!active || fraction == nil) {
+            // RTT alone or an idle track cannot confirm loss has subsided.
+            healthy = 0
         } else if feedback {
             healthy += 1
             if healthy == 6 {
-                level = level == .poor ? .strained : .good
+                if burstLimited {
+                    burstLimited = false
+                    lastHeavyLoss = nil
+                } else {
+                    level = level == .poor ? .strained : .good
+                }
                 if level == .good { protecting = false }
                 healthy = 0
             }
@@ -184,7 +207,8 @@ struct CatAudioSender {
         }
         guard let ssrc, ssrc > 0 else { return (nil, nil) }
         let fresh = budget.observe(timestamp: timestamp, sequence: sequence, loss: loss, rtt: rtt,
-                                   localTime: localTime, sent: sent, resent: resent, path: path, music: music)
+                                   localTime: localTime, sent: sent, resent: resent, path: path, music: music,
+                                   protectBursts: profile != .voiceChat)
         let next = budget.kbps(profile)
         age += 1
         if applied != next || age >= 10 {

@@ -79,3 +79,73 @@ final class TelemetryDeliveryTests: XCTestCase {
         XCTAssertEqual(clock.sent.last?.sampleSeq, 9)
     }
 }
+
+private final class TelemetryBatchStub: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+        let url = request.url!
+        let batch = url.query == "batch=1"
+        let code = batch && url.host == "rollback.invalid" ? 400 : 200
+        if batch {
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer first")
+            let bytes: Data
+            if let body = request.httpBody { bytes = body }
+            else if let stream = request.httpBodyStream {
+                stream.open()
+                defer { stream.close() }
+                bytes = (try? Data(reading: stream)) ?? Data()
+            } else { bytes = Data() }
+            let rows = try? JSONDecoder().decode([CatGatewayTelemetryRequest].self, from: bytes)
+            XCTAssertEqual(rows?.compactMap(\.sampleSeq), [2,3,4])
+            XCTAssertEqual(rows?.last?.event, "leave")
+            XCTAssertEqual(rows?.first?.replayed, true)
+        }
+        let hdr = url.host == "legacy.invalid" ? [:] : ["X-CatRTC-Telemetry-Batch":"16"]
+        let response = HTTPURLResponse(url: url, statusCode: code, httpVersion: nil, headerFields: hdr)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(#"{"code":0,"message":"ok"}"#.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+private extension Data {
+    init(reading stream: InputStream) throws {
+        self.init()
+        var buf = [UInt8](repeating: 0, count: 4096)
+        while true {
+            let n = stream.read(&buf, maxLength: buf.count)
+            if n < 0 { throw URLError(.cannotDecodeContentData) }
+            if n == 0 { return }
+            append(contentsOf: buf.prefix(n))
+        }
+    }
+}
+
+extension TelemetryDeliveryTests {
+    func testBacklogIncludesFinalLeaveAndDoesNotMixTickets() async throws {
+        for host in ["new.invalid","legacy.invalid","rollback.invalid"] {
+            let clock = Clock()
+            let queue = clock.outbox()
+            let cfg = URLSessionConfiguration.ephemeral
+            cfg.protocolClasses = [TelemetryBatchStub.self]
+            let gateway = CatGatewayClient(baseURL: URL(string: "https://" + host)!, urlSession: URLSession(configuration: cfg))
+            queue.submit(sample(1, "join"), send: { join in
+                for n in 2...5 {
+                    let token = n == 5 ? "new-token" : "first"
+                    queue.submit(self.sample(n, n == 4 ? "leave" : "stats"),
+                                 destination: .init(gateway: gateway, token: token), send: { row in
+                        clock.sent.append(row)
+                        return .accepted
+                    }, onRejoin: { XCTFail() })
+                }
+                clock.time += host == "new.invalid" ? 3.5 : 1.5
+                return await gateway.sendTelemetry(join, token: "first")
+            }, onRejoin: { XCTFail() })
+            await queue.active?.value
+            XCTAssertEqual(clock.sent.compactMap(\.sampleSeq), host == "new.invalid" ? [5] : [2,3,4,5])
+            XCTAssertEqual(gateway.supportsTelemetryBatch, host == "new.invalid")
+        }
+    }
+}
