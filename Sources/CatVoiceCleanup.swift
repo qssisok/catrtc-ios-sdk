@@ -105,26 +105,35 @@ private final class CatEchoSearch {
     // Four preceding raw microphone blocks, kept only for checking
     // candidate delays. Never buffer playout or delay the current output.
     private var prior = [Float](repeating: 0, count: 480 * 4)
+    // Keep both search inputs on the same 40 ms timeline. A phase
+    // transition must not splice dissimilar inputs or discard good history.
+    private var priorLeft = [Float](repeating: 0, count: 480 * 4)
     private var priorCount = 0
     private(set) var periodic = false
     private(set) var coherent = false
 
     func forget() { priorCount = 0 }
 
-    func remember(_ mic: UnsafePointer<Float>, frame n: Int) {
-        prior.withUnsafeMutableBufferPointer { samples in
-            let p = samples.baseAddress!
-            if priorCount == 4 {
-                memmove(p, p + n, 3 * n * MemoryLayout<Float>.stride)
+    private func remember(_ mix: UnsafePointer<Float>, left: UnsafePointer<Float>?, frame n: Int) {
+        let blocks = priorCount
+        func append(_ block: UnsafePointer<Float>, to window: inout [Float]) {
+            window.withUnsafeMutableBufferPointer { samples in
+                let p = samples.baseAddress!
+                if blocks == 4 {
+                    memmove(p, p + n, 3 * n * MemoryLayout<Float>.stride)
+                }
+                (p + min(blocks, 3) * n).update(from: block, count: n)
             }
-            (p + min(priorCount, 3) * n).update(from: mic, count: n)
         }
-        priorCount = min(4, priorCount + 1)
+        append(mix, to: &prior)
+        if let left { append(left, to: &priorLeft) }
+        priorCount = min(4, blocks + 1)
     }
 
     // A nearby voice can correlate with a single 10 ms tone. At the same
     // candidate delay check the signed projection over the preceding 40 ms.
-    private func consistent(_ mic: UnsafePointer<Float>, at offset: Int, frame n: Int) -> Bool {
+    private func consistent(_ mic: UnsafePointer<Float>, at offset: Int, frame n: Int,
+                            prior: [Float]) -> Bool {
         guard priorCount == 4, offset >= 4 * n else { return false }
         return render.withUnsafeBufferPointer { samples in
             let current = samples.baseAddress! + offset
@@ -147,9 +156,11 @@ private final class CatEchoSearch {
         vDSP_conv(squares, 1, ones, 1, &energy, 1, vDSP_Length(offsets), vDSP_Length(n))
     }
 
-    func match(_ mic: UnsafePointer<Float>, frame n: Int, primary: Bool) -> Int? {
+    func match(_ mix: UnsafePointer<Float>, left: UnsafePointer<Float>?, leftOnly: Bool,
+               frame n: Int, primary: Bool) -> Int? {
         periodic = false
-        defer { if primary { remember(mic, frame: n) } }
+        let mic = leftOnly ? (left ?? mix) : mix
+        defer { if primary { remember(mix, left: left, frame: n) } }
         guard offsets > 0 else { return nil }
         var power: Float = 0
         vDSP_svesq(mic, 1, &power, vDSP_Length(n))
@@ -189,7 +200,7 @@ private final class CatEchoSearch {
                 maxScore = score
             }
             guard energy[Int(offset)] >= floor,
-                  consistent(mic, at: Int(offset), frame: n) else { return nil }
+                  consistent(mic, at: Int(offset), frame: n, prior: leftOnly ? priorLeft : prior) else { return nil }
             periodic = true
         } else if maxScore <= 0.32 * power { return nil }
         coherent = maxScore > 0.90 * power
@@ -203,6 +214,8 @@ final class CatVoiceCleanup {
     let history = CatRenderHistory()
     private var mic = [Float](repeating: 0, count: 480)
     private let search = CatEchoSearch()
+    private var stereo = false
+    private var leftOnlySearch = false
     private var direct: Int?
     private var reflection: Int?
     private var noise: Float = 0
@@ -214,6 +227,7 @@ final class CatVoiceCleanup {
     private(set) var usedReference = false
 
     func reset() {
+        leftOnlySearch = false
         direct = nil
         search.forget()
         reflection = nil
@@ -258,6 +272,23 @@ final class CatVoiceCleanup {
         }
     }
 
+    // Equal and opposite microphone returns vanish in the average. Use a
+    // stable single channel just for delay detection in that case. The
+    // original channels still have to pass their own projection checks.
+    private func needsLeftOnly(_ left: UnsafePointer<Float>, _ right: UnsafePointer<Float>?, n: Int) -> Bool {
+        guard let right else { return false }
+        let length = vDSP_Length(n)
+        var cross: Float = 0, l: Float = 0, r: Float = 0
+        vDSP_dotpr(left, 1, right, 1, &cross, length)
+        guard cross < 0 else { return false }
+        vDSP_svesq(left, 1, &l, length)
+        vDSP_svesq(right, 1, &r, length)
+        // Hysteresis avoids switching paths at every small power fluctuation.
+        // Silence must not select a single channel.
+        let threshold: Float = leftOnlySearch ? 0.55 : 0.90
+        return -2 * cross > threshold * (l + r)
+    }
+
     func process(_ left: UnsafeMutablePointer<Float>, _ right: UnsafeMutablePointer<Float>?,
                  frames n: Int, rate: Int, now: TimeInterval, aec: Bool = true, ans: Bool = true) {
         guard (80...480).contains(n), rate == n * 100, now.isFinite else {
@@ -265,22 +296,33 @@ final class CatVoiceCleanup {
             history.reset()
             return
         }
-        if size != n { reset(); size = n }
+        if size != n || stereo != (right != nil) {
+            reset()
+            size = n
+            stereo = right != nil
+        }
         processed = true
         let length = aec ? history.snapshot(frames: n, now: now, into: &search.render) : 0
         usedReference = length >= n
         search.prepare(length, frame: n)
         // Require the same path on consecutive frames. Fit the secondary
         // reflection against the residual, never against the original mix.
-        let previous = direct
+        let useLeft = length >= n && needsLeftOnly(left, right, n: n)
         if length < n { search.forget() }
+        if useLeft != leftOnlySearch {
+            direct = nil
+            reflection = nil
+            leftOnlySearch = useLeft
+        }
+        let previous = direct
         direct = nil
         let priorReflection = reflection
         reflection = nil
         if length >= n {
             for path in 0..<2 {
                 for i in 0..<n { mic[i] = right.map { 0.5 * (left[i] + $0[i]) } ?? left[i] }
-                guard let lag = search.match(mic, frame: n, primary: path == 0) else { break }
+                guard let lag = search.match(mic, left: right == nil ? nil : left, leftOnly: useLeft,
+                                             frame: n, primary: path == 0) else { break }
                 if path == 0 { direct = lag } else { reflection = lag }
                 // Periodic matches already required a longer, phase-aligned
                 // observation. Other paths must recur at the same delay.

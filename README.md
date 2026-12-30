@@ -1,22 +1,22 @@
 # CatRTC 语音 SDK 接入指南
 
-> **1.9.1**　先升级网关，再更新 SDK 并重新编译应用。iOS 安装见第 02 节，Android 和 Windows 见第 05、06 节，iOS 主播声卡与 3A 见第 10 节。
+> **1.9.2**　三端沿用 1.9.1 网关。更新客户端依赖后重新编译应用。iOS 安装见第 02 节，Android 和 Windows 见第 05、06 节，iOS 主播声卡与 3A 见第 10 节。
 
 如果应用已有账号、语聊房和麦位服务，可以按以下步骤接入。先让两位用户进入同一房间，再由业务服务端授权上麦。SDK 负责音频设备、媒体连接、发布订阅与质量采样。
 
 | 平台 | 版本与安装方式 | 当前能力 |
 | --- | --- | --- |
-| iOS 15+ | CatRTCKit 1.9.1 · CocoaPods / SwiftPM | 媒体音、双声道伴奏、同一音轨动态调码率与残余回声处理 |
-| Android 8+ | [Maven / AAR](https://github.com/qssisok/catrtc-android-sdk) 1.9.1 | 媒体音、双讲回声消除、语音降噪与弱网恢复 |
-| Windows x64 | [NuGet](https://github.com/qssisok/catrtc-windows-sdk) 1.9.1 | .NET 8、WASAPI 共享媒体音、回声消除与伴奏 |
+| iOS 15+ | CatRTCKit 1.9.2 · CocoaPods / SwiftPM | 媒体音、双声道伴奏、同一音轨动态调码率与残余回声处理 |
+| Android 8+ | [Maven / AAR](https://github.com/qssisok/catrtc-android-sdk) 1.9.2 | 媒体音、双讲回声消除、语音降噪与弱网恢复 |
+| Windows x64 | [NuGet](https://github.com/qssisok/catrtc-windows-sdk) 1.9.2 | .NET 8、WASAPI 共享媒体音、回声消除与伴奏 |
 
-[在线开发者指南](https://qssisok.github.io/catrtc-ios-sdk/) · [iOS 发行版](https://github.com/qssisok/catrtc-ios-sdk/releases/tag/1.9.1) · [Android 发行版](https://github.com/qssisok/catrtc-android-sdk/releases/tag/v1.9.1) · [Windows 发行版](https://github.com/qssisok/catrtc-windows-sdk/releases/tag/v1.9.1)
+[在线开发者指南](https://qssisok.github.io/catrtc-ios-sdk/) · [iOS 发行版](https://github.com/qssisok/catrtc-ios-sdk/releases/tag/1.9.2) · [Android 发行版](https://github.com/qssisok/catrtc-android-sdk/releases/tag/v1.9.2) · [Windows 发行版](https://github.com/qssisok/catrtc-windows-sdk/releases/tag/v1.9.2)
 
 **从 1.7 升级**　先备份网关持久化目录并单独保管主密钥，再升级服务端。保持原有应用编号、签票回调和业务房号。开始灰度前，通过第 18 节验证项目授权，按第 19 节检查账期和测试价，再按第 08 节验证媒体与补报。部署边界见第 20 节。
 
 **第一次接入**　为每个产品、每套环境创建独立应用。同一产品的三端共用 AppID。先完成业务签票，再按第 02、05、06 节分别安装客户端，用两个不同账号验收通话。第 11 至 17 节包含完整开发者平台操作、服务端示例、回调与用量说明。
 
-[下载六种语言的服务端签票示例（ZIP）](https://github.com/qssisok/catrtc-ios-sdk/releases/download/1.9.1/catrtc-token-sdk-1.9.1.zip) · [平台 API 手册（Markdown）](https://github.com/qssisok/catrtc-ios-sdk/blob/1.9.1/CatRTC-Platform.md)
+[下载六种语言的服务端签票示例（ZIP）](https://github.com/qssisok/catrtc-ios-sdk/releases/download/1.9.2/catrtc-token-sdk-1.9.2.zip) · [平台 API 手册（Markdown）](https://github.com/qssisok/catrtc-ios-sdk/blob/1.9.2/CatRTC-Platform.md)
 
 ## 01 · 接入前准备
 
@@ -109,13 +109,13 @@ platform :ios, '15.0'
 
 target 'YourApp' do
   use_frameworks!
-  pod 'CatRTCKit', '1.9.1'
+  pod 'CatRTCKit', '1.9.2'
 end
 ~~~
 
 运行 `pod install --repo-update`，在 Xcode 打开生成的 xcworkspace。升级旧项目时执行 `pod update CatRTCKit CatRTCBindingLiveKit CatRTCBindingLiveKitWebRTC --repo-update`，并提交新的锁文件。安装会下载上游 LiveKit 2.21.0、RustLiveKitFFI 0.13.4 和 CatRTC 的 WebRTC 发行包。请移除重复的同名框架或其他来源的 WebRTC，避免链接到固定单声道的旧实现。
 
-使用 SwiftPM 时，在 Xcode 的 Add Package Dependencies 中添加 `https://github.com/qssisok/catrtc-ios-sdk.git`，选择 Exact Version 1.9.1 和产品 CatRTCKit。一个应用目标只选一种安装方式。
+使用 SwiftPM 时，在 Xcode 的 Add Package Dependencies 中添加 `https://github.com/qssisok/catrtc-ios-sdk.git`，选择 Exact Version 1.9.2 和产品 CatRTCKit。一个应用目标只选一种安装方式。
 
 在 Info.plist 添加 `NSMicrophoneUsageDescription`，说明用户开麦后将向同房成员发送声音。局域网开发联调按需配置 `NSLocalNetworkUsageDescription`。发布环境使用 HTTPS 和 WSS。
 
@@ -288,11 +288,11 @@ iPhone 真机组件按当前发送流的 SSRC 找到音频轨，修改同一发�
 
 ## 05 · Android 接入
 
-**1.9.1 · Android 8.0+ · arm64-v8a / armeabi-v7a · JDK 17**
+**1.9.2 · Android 8.0+ · arm64-v8a / armeabi-v7a · JDK 17**
 
 用同一 AppID 下两个不同的 UID 加入同一语聊房，即可在 Android、iOS 和 Windows 之间收发语音。上麦后由用户控制麦克风，下麦后继续收听。网关与 SFU 由接入方部署。
 
-[版本记录](https://github.com/qssisok/catrtc-android-sdk/blob/v1.9.1/CHANGELOG.md)
+[版本记录](https://github.com/qssisok/catrtc-android-sdk/blob/v1.9.2/CHANGELOG.md)
 
 **安装**
 
@@ -321,11 +321,11 @@ android {
 }
 
 dependencies {
-    implementation("com.keke.catrtc:catrtc-android-sdk:1.9.1")
+    implementation("com.keke.catrtc:catrtc-android-sdk:1.9.2")
 }
 ~~~
 
-需要本地源时，从 [Android 发行页](https://github.com/qssisok/catrtc-android-sdk/releases/tag/v1.9.1) 下载 `catrtc-maven.zip`，按 SHA256SUMS 校验并解压至项目根目录的 catrtc-maven 文件夹。将第一个仓库的 URL 表达式替换为 `uri(rootDir.resolve("catrtc-maven"))`。第三方依赖仍从 Google Maven、Maven Central 和上述 JitPack 源获取。
+需要本地源时，从 [Android 发行页](https://github.com/qssisok/catrtc-android-sdk/releases/tag/v1.9.2) 下载 `catrtc-maven.zip`，按 SHA256SUMS 校验并解压至项目根目录的 catrtc-maven 文件夹。将第一个仓库的 URL 表达式替换为 `uri(rootDir.resolve("catrtc-maven"))`。第三方依赖仍从 Google Maven、Maven Central 和上述 JitPack 源获取。
 
 **语聊房接入**
 
@@ -427,7 +427,7 @@ class RoomAudio(
 }
 ~~~
 
-**1.9.1 · 主播声卡**
+**1.9.2 · 主播声卡**
 
 从业务认可的上麦流程接入。申请媒体票时可在 `gateway.fetchTokenSession(uid, roomId, preferSoundCard = true)` 中请求声卡档。最终编码档位以网关返回为准。设备热插拔和下列接口都不会授予麦权，也不会改变用户的闭麦选择。
 
@@ -531,7 +531,7 @@ class RoomAudio(
 
 **人声处理**　双声道音乐档下，麦克风先通过独立回声消除，再进入本地降噪和音效处理，最后才混入左右伴奏。回声参考来自真实远端播放和本地伴奏。算法在最近的播放历史中检索主反射，连续确认清晰的时延变化后切换参考点并重建自适应滤波。双讲和有歧义的周期信号不会单独触发切换。设备路由变化、静音和撤麦时重置处理历史。
 
-降噪使用 [Xiph RNNoise v0.1](https://github.com/xiph/rnnoise/tree/v0.1) 内置模型和 SpeexDSP 频谱估计，结合谐波连续性、语音概率和噪声底保护近讲人声。两条处理支路共享一帧 10 ms 的对齐延迟。模型不可用时保留可用的传统降噪。语音和兼容单声道路径使用 WebRTC 回声消除，48 kHz 单声道处理可用时再单独处理人声。已确认的声卡直通绕过 3A。库的来源和本地修改见 [CMake 构建文件](https://github.com/qssisok/catrtc-android-sdk/blob/v1.9.1/src/main/cpp/CMakeLists.txt)，AAR 的 assets 包含两个第三方许可。
+降噪使用 [Xiph RNNoise v0.1](https://github.com/xiph/rnnoise/tree/v0.1) 内置模型和 SpeexDSP 频谱估计，结合谐波连续性、语音概率和噪声底保护近讲人声。两条处理支路共享一帧 10 ms 的对齐延迟。模型不可用时保留可用的传统降噪。语音和兼容单声道路径使用 WebRTC 回声消除，48 kHz 单声道处理可用时再单独处理人声。已确认的声卡直通绕过 3A。库的来源和本地修改见 [CMake 构建文件](https://github.com/qssisok/catrtc-android-sdk/blob/v1.9.2/src/main/cpp/CMakeLists.txt)，AAR 的 assets 包含两个第三方许可。
 
 运行 `sh src/test/cpp/run.sh` 可以复现受控音频测试，包括多次反射、32 → 290 → 58 ms 路径切换、近讲起音和持续双讲。它使用合成信号测量回声衰减、信号相关性和语音增益。实机扬声器、系统音效和非线性失真需要在目标设备另行复核。
 
@@ -585,7 +585,7 @@ class MusicControls(private val rtc: CatRtcEngineImpl) {
 3. 音乐档使用自动回声策略且双声道可用时，独立原生滤波器先处理麦克风，再混入左右伴奏。回声参考取自 WebRTC 实际播放 PCM 和已写入本地播放器的 PCM。不会在混合后的总线上重复做回声消除，混入音乐期间也不会对整个音乐总线降噪。单声道路径继续使用 WebRTC 消除回声，随后处理人声并混入伴奏。外放保护优先于关闭回声消除的偏好。
 4. `captureLevel` 测量原始录音。双声道下 `audioLevel` 测量回声处理、变声和混响后的人声，不包含伴奏。独立原生路径的 `echoProcessedFrames` 是本周期通过滤波器的采样帧数，仅供本机诊断。麦克风单独静音时仍可处理被清零的采集帧。不能从框架音轨自身的回声开关推断整条链路的状态。
 5. WebRTC 的 Opus 立体声解码开关是进程级设置。此版在每次创建房间（含断网后重建、切换备用地址）前通过 `initializeFieldTrials` 启用 `WebRTC-Audio-OpusDecodeStereoByDefault`，保留所依赖 LiveKit 的默认选项。该入口已被 WebRTC 标记弃用。宿主若自行配置同一 WebRTC 库，或升级 LiveKit，请复测首进房、退房重进与断网重连后解码和实际播放的左右分离。
-6. 原生滤波器使用 [SpeexDSP 1.2.1](https://www.speex.org/downloads/) 的多通道回声消除模块。[许可](https://github.com/qssisok/catrtc-android-sdk/blob/v1.9.1/src/main/cpp/speexdsp/COPYING)随源码及 AAR 内的 `assets/catrtc-speexdsp-LICENSE.txt` 分发。支持 arm64-v8a、armeabi-v7a。开发机运行 `sh src/test/cpp/run.sh` 可检查合成延迟回声与双讲人声，仍需在目标设备上实测外放。
+6. 原生滤波器使用 [SpeexDSP 1.2.1](https://www.speex.org/downloads/) 的多通道回声消除模块。[许可](https://github.com/qssisok/catrtc-android-sdk/blob/v1.9.2/src/main/cpp/speexdsp/COPYING)随源码及 AAR 内的 `assets/catrtc-speexdsp-LICENSE.txt` 分发。支持 arm64-v8a、armeabi-v7a。开发机运行 `sh src/test/cpp/run.sh` 可检查合成延迟回声与双讲人声，仍需在目标设备上实测外放。
 
 **1.1.0 接入与升级**
 
@@ -624,11 +624,11 @@ class MusicControls(private val rtc: CatRtcEngineImpl) {
 
 ## 06 · Windows 接入
 
-**Keke.CatRTC.Net 1.9.1 · .NET 8 · Windows x64**
+**Keke.CatRTC.Net 1.9.2 · .NET 8 · Windows x64**
 
 在 Windows 桌面应用中加入 CatRTC 语聊房，收听远端音轨，获得麦位授权后发布麦克风音频。与 Android、iOS 同房时，各端使用同一 AppID、同一业务房间 ID、同一服务商和一致的房间加密配置，每个终端使用独立的 UID 和短期 Token。
 
-[版本记录](https://github.com/qssisok/catrtc-windows-sdk/blob/v1.9.1/CHANGELOG.md)
+[版本记录](https://github.com/qssisok/catrtc-windows-sdk/blob/v1.9.2/CHANGELOG.md)
 
 **安装**
 
@@ -637,7 +637,7 @@ class MusicControls(private val rtc: CatRtcEngineImpl) {
 ~~~powershell
 if (!(Test-Path .\nuget.config)) { dotnet new nugetconfig }
 dotnet nuget add source https://qssisok.github.io/catrtc-ios-sdk/nuget/index.json --name CatRTC --configfile .\nuget.config
-dotnet add package Keke.CatRTC.Net --version 1.9.1
+dotnet add package Keke.CatRTC.Net --version 1.9.2
 ~~~
 
 NuGet 会还原 Livekit.Rtc.Dotnet 0.1.8 和 NAudio、NAudio.Wasapi、NAudio.Asio 2.2.1。部署时保留 `dotnet publish -c Release -r win-x64` 的完整输出，包括 `livekit_ffi.dll`、`catrtc_livekit_ffi.dll` 和 `catrtc_rnnoise.dll`。也可从 [GitHub Releases](https://github.com/qssisok/catrtc-windows-sdk/releases) 下载对应版本的 nupkg，按 SHA256SUMS 校验后加入本地 NuGet 源。
@@ -722,7 +722,7 @@ finally
 - **长会话**在进房前订阅 `OnTokenPrivilegeWillExpire`。收到提醒后调用 `await rtc.RenewTokenAsync()`，SDK 会重新向取票函数请求业务 Token，换发媒体凭证并更新遥测和到期提醒。旧接口 `rtc.RefreshAuthInfo(newToken)` 仅接收同会话的媒体凭证。媒体重连由 LiveKit 管理。房间或密钥变化时应退房后重新进房。
 - 事件可能在工作线程触发。更新界面时切回 UI 线程，避免阻塞回调。切房前等待 `LeaveChannelAsync()` 完成，最终释放引擎后再释放网关。
 
-**1.9.1 · 主播声卡和 3A**
+**1.9.2 · 主播声卡和 3A**
 
 从 1.8.0 升级时先升级网关和水晶球，再更新 SDK 并重新编译宿主。沿用原有进房及麦位接口。
 
@@ -891,9 +891,9 @@ Windows x64 自动测试用延迟和反射路径模拟外放回声，分别测�
 
 **从源码构建**
 
-在仓库根目录使用 Python 3.12 运行 `python NativeAudio/prepare.py artifacts/native Keke.CatRTC.Net.1.9.1.nupkg`，从已下载的版本包恢复原生库并校验 SHA-256。省略最后一个参数时使用已认证的 GitHub CLI 下载锁定的构建产物，过期后改从对应 Release 恢复。再执行 `dotnet pack CatRTC.Net.csproj -c Release -o artifacts`。
+在仓库根目录使用 Python 3.12 运行 `python NativeAudio/prepare.py artifacts/native Keke.CatRTC.Net.1.9.2.nupkg`，从已下载的版本包恢复原生库并校验 SHA-256。省略最后一个参数时使用已认证的 GitHub CLI 下载锁定的构建产物，过期后改从对应 Release 恢复。再执行 `dotnet pack CatRTC.Net.csproj -c Release -o artifacts`。
 
-[原生构建流程](https://github.com/qssisok/catrtc-windows-sdk/blob/v1.9.1/.github/workflows/native-audio.yml) 固定了上游 LiveKit 提交、Rust 工具链、WebRTC 压缩包和 [Xiph RNNoise v0.1](https://github.com/xiph/rnnoise/tree/v0.1) 源码校验值。模型编译在独立的本地库内，无需运行时下载。`NativeAudio/` 包含修改源码、构建和校验脚本。NuGet 的 `build-spec/` 和 `licenses/` 包含对应代码、构建信息和第三方许可。`osx-arm64` 运行库仅供相同 .NET 媒体核心联调，Windows 端点仍须在 Windows 上验证。
+[原生构建流程](https://github.com/qssisok/catrtc-windows-sdk/blob/v1.9.2/.github/workflows/native-audio.yml) 固定了上游 LiveKit 提交、Rust 工具链、WebRTC 压缩包和 [Xiph RNNoise v0.1](https://github.com/xiph/rnnoise/tree/v0.1) 源码校验值。模型编译在独立的本地库内，无需运行时下载。`NativeAudio/` 包含修改源码、构建和校验脚本。NuGet 的 `build-spec/` 和 `licenses/` 包含对应代码、构建信息和第三方许可。`osx-arm64` 运行库仅供相同 .NET 媒体核心联调，Windows 端点仍须在 Windows 上验证。
 
 ## 07 · iOS 事件与错误处理
 
@@ -917,9 +917,9 @@ Windows x64 自动测试用延迟和反射路径模拟外放回声，分别测�
 
 ## 08 · 水晶球与验收
 
-**1.9.1 · 三端连接核对与 iOS 外放**
+**1.9.2 · 三端连接核对与外放**
 
-先升级网关并启用 LiveKit 签名回调，再升级三端 SDK。iOS 继续使用媒体音和原有音频档位，SDK 自动对齐播放参考与采集块。验证外放时请用另一端检测回采，并在双方同时讲话时检查近端声音是否保留。仅看 AEC 开关无法判断效果。
+确认 1.9.1 网关已启用 LiveKit 签名回调。iOS 继续使用媒体音和原有音频档位，SDK 自动对齐播放参考与采集块。验证外放时请用另一端检测回采，并在双方同时讲话时检查近端声音是否保留。仅看 AEC 开关无法判断效果。
 
 在「通话调查」按房间、UID 和会话查看「服务端确认的媒体连接结束」。下麦重上或重连时，一次通话可能有多个连接。按同一 SID 比对最终连接与客户端离房记录，确认有无后续连接。若强退时仅有服务端记录，保留客户端缺报。旧 SDK 没有提供连接标识时无法可靠归属。请勿把每条连接结束都计为一次离房，也不要从缺号推算计费时长。
 
@@ -1033,6 +1033,8 @@ Windows 在有真实输出设备时核对 WASAPI_SHARED_MULTIMEDIA、输出端�
 3. 在「账单与套餐」选择同一 UTC 账期。用服务端记录的进离房区间汇总连接时长，用水晶球成功收到的采样复算采样时长和速率估算值。两个时长可能不同，切勿按采样缺口补造账单。
 4. 同一应用、房间、UID 的并行媒体连接取时间并集。核对账单版本、免费时长、单价和 CSV 合计。遇到待核对记录时，检查媒体节点的签名回调与重试情况。
 
+**1.9.2 候选版验证范围**　iPhone 真机、Android 模拟器与运行在 macOS 上的 Windows SDK 媒体核心共同在房约 94 秒。六个收发方向均有非零解码，三端共 591 条统计，未见缺号或重号。闭麦稳定段的 30 个接收窗口均为零解码帧。此次联测不涵盖闭麦瞬间拖尾、长时弱网、多机型大音量外放、真人双讲听测或实体声卡。
+
 **1.9.1 验证范围**　iOS 候选版与 macOS 上的 1.9.0 .NET 媒体核心做了两轮自动化外放测试。仍有个别脉冲高于背景，尚未覆盖多机型大音量、真人双讲听测和实体声卡。三端正式包的同房听感仍需验证。
 
 **1.9.0 验证范围**　iPhone 内置麦克风及外放、Android 模拟器、运行在 macOS 的 Windows 同源 .NET 媒体核心和 Windows 云端注入音频。未验证实体主播声卡和外放主观听感。
@@ -1040,6 +1042,8 @@ Windows 在有真实输出设备时核对 WASAPI_SHARED_MULTIMEDIA、输出端�
 **1.8.0 验证范围**　隔离环境覆盖两个应用复用相同房号和用户标识、本机双节点故障切换、300 个媒体连接和 2,000 个控制面逻辑用户。Windows 云测使用注入音频，移动端联合测试使用 iPhone 真机、Android 模拟器和运行在 macOS 的 Windows 同源 .NET 媒体核心。公网、真实跨地域、Android 实体设备、Windows 实体声卡及正式收费未验收。测试容量不作为生产承诺。
 
 ## 09 · 版本与支持
+
+**三端 1.9.2**　左右声道相位相反时，混成单声道可能使回声参考消失。iOS 改进双麦时延估计，Android 改进采集和播放的长延迟匹配，Windows 改进残余回声与双讲保护。升级保留原有音频路由、数字伴奏、3A 接口和遥测协议。
 
 **三端 1.9.1**　水晶球按媒体连接关联服务端结束记录与客户端离房上报。iOS 对齐不同采样率的播放参考与采集块，改善外放回采。
 
@@ -1158,12 +1162,12 @@ func startHeadphoneMonitor(_ rtc: CatRTCEngineManager) -> Bool {
 
 **原生依赖与复现**
 
-iOS 设备切片基于 [LiveKit WebRTC 150.7871.10](https://github.com/livekit/webrtc-xcframework/releases/tag/150.7871.10)。[构建脚本](https://github.com/qssisok/catrtc-ios-sdk/tree/1.9.1/Native) 固定上游源码、补丁及预编译归档校验值。在安装了 Xcode、Python 3.11+ 和构建依赖的 Mac 上，可在 SDK 根目录运行 `python3 Native/build_apple.py /tmp/catrtc-apple-build`。请使用独立的新目录。构建后核对接口、设备切片及真机采集。已发布文件使用发行页所列 SHA-256 校验。
+iOS 设备切片基于 [LiveKit WebRTC 150.7871.10](https://github.com/livekit/webrtc-xcframework/releases/tag/150.7871.10)。[构建脚本](https://github.com/qssisok/catrtc-ios-sdk/tree/1.9.2/Native) 固定上游源码、补丁及预编译归档校验值。在安装了 Xcode、Python 3.11+ 和构建依赖的 Mac 上，可在 SDK 根目录运行 `python3 Native/build_apple.py /tmp/catrtc-apple-build`。请使用独立的新目录。构建后核对接口、设备切片及真机采集。已发布文件使用发行页所列 SHA-256 校验。
 
 
 **iOS 人声处理与许可**
 
-音乐档保留左右声道。iOS 设备上，人声处理在 WebRTC 处理后用播放参考拟合直达和反射路径。随后在 48 kHz、10 ms 采集块中逐声道运行 [RNNoise v0.1](https://github.com/xiph/rnnoise/tree/v0.1)，保留一帧延迟来对齐干湿声。音频格式不匹配时保留已有处理。伴奏独立混入，无需送入降噪模型。分发时保留 SDK 中的 [许可与第三方声明](https://github.com/qssisok/catrtc-ios-sdk/blob/1.9.1/LICENSE)。
+音乐档保留左右声道。iOS 设备上，人声处理在 WebRTC 处理后用播放参考拟合直达和反射路径。随后在 48 kHz、10 ms 采集块中逐声道运行 [RNNoise v0.1](https://github.com/xiph/rnnoise/tree/v0.1)，保留一帧延迟来对齐干湿声。音频格式不匹配时保留已有处理。伴奏独立混入，无需送入降噪模型。分发时保留 SDK 中的 [许可与第三方声明](https://github.com/qssisok/catrtc-ios-sdk/blob/1.9.2/LICENSE)。
 
 ## 11 · 第一次接入
 

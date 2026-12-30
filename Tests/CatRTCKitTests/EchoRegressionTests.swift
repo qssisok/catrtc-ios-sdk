@@ -22,7 +22,8 @@ final class EchoRegressionTests: XCTestCase {
 
     // Reproduce the QA speaker probe. Small independent noise shifts the
     // winning correlation peak between equivalent periods of the same tone.
-    private func probe(gain: Float, stereo: Bool) -> (left: Energy, right: Energy) {
+    private func probe(gain: Float, stereo: Bool, skew: Int = 10,
+                       hz: Double = 1000, alternateSkew: Int? = nil) -> (left: Energy, right: Energy) {
         let cleanup = CatVoiceCleanup()
         var seed: UInt32 = 76543
         func noise() -> Float {
@@ -36,15 +37,16 @@ final class EchoRegressionTests: XCTestCase {
             let block: [Float] = (0..<480).map { i in
                 let k = (j - 10) * 480 + i
                 let ramp = max(0, min(1, Double(min(k, 650 * 48 - 1 - k)) / 1440))
-                return Float(2600 * ramp * sin(Double(k) * 2 * Double.pi / 48)) + 8 * noise()
+                return Float(2600 * ramp * sin(Double(k) * 2 * Double.pi * hz / 48000)) + 8 * noise()
             }
             reference += block
             cleanup.history.push(block, nil, frames: 480, now: now)
             guard j >= 11 else { continue }
-            // 102.5 ms of acoustic delay, plus a 10-sample inter-mic offset.
+            // 102.5 ms of acoustic delay, plus the inter-mic offset.
             let base = j * 480 - 4921
             var left = (0..<480).map { reference[base + $0] * gain + 35 * noise() }
-            var right = (0..<480).map { reference[base + $0 - 10] * gain + 35 * noise() }
+            let offset = j.isMultiple(of: 2) ? skew : (alternateSkew ?? skew)
+            var right = (0..<480).map { reference[base + $0 - offset] * gain + 35 * noise() }
             let beforeL = left, beforeR = right
             if stereo {
                 cleanup.process(&left, &right, frames: 480, rate: 48000, now: now + 0.001, ans: false)
@@ -70,6 +72,79 @@ final class EchoRegressionTests: XCTestCase {
         print("Periodic stereo echo reduction dB", result.left.attenuationDB, result.right.attenuationDB)
         XCTAssertGreaterThan(result.left.attenuationDB, 15)
         XCTAssertGreaterThan(result.right.attenuationDB, 15)
+    }
+
+    func testOppositePhaseStereoReturns() {
+        // The two microphones have nearly equal power. Across half a
+        // period the average carries noise but almost no echo.
+        for (hz, skew) in [(1000.0, 24), (1500.0, 16), (2000.0, 12)] {
+            let result = probe(gain: 0.5, stereo: true, skew: skew, hz: hz)
+            print("Opposite phase stereo", hz, result.left.attenuationDB, result.right.attenuationDB)
+            XCTAssertGreaterThan(result.left.attenuationDB, 20)
+            XCTAssertGreaterThan(result.right.attenuationDB, 20)
+        }
+    }
+
+    func testWeakEchoAndChangingInterMicPhase() {
+        // Stable low gain must not lose a 40 ms window when the search
+        // changes basis. Also alternate on every block across both thresholds.
+        for (a, b) in [(20, 20), (21, 21), (24, 24), (20, 21), (21, 22), (20, 24)] {
+            let weak = probe(gain: 0.05, stereo: true, skew: a, alternateSkew: b)
+            print("Weak recovery", a, b, weak.left.attenuationDB, weak.right.attenuationDB)
+            XCTAssertGreaterThan(min(weak.left.attenuationDB, weak.right.attenuationDB), 13)
+        }
+        let changing = probe(gain: 0.1, stereo: true, skew: 0, alternateSkew: 24)
+        print("Alternating stereo", changing.left.attenuationDB, changing.right.attenuationDB)
+        XCTAssertGreaterThan(min(changing.left.attenuationDB, changing.right.attenuationDB), 17)
+    }
+
+    func testChannelChangesDiscardOldPhaseHistory() {
+        let cleanup = CatVoiceCleanup()
+        let tone = (0..<480).map { Float(1800 * sin(Double($0) * 2 * Double.pi / 48)) }
+        for j in 0..<30 {
+            let now = Double(j) / 100
+            var left = tone, right = tone.map { -$0 }
+            cleanup.history.push(tone, nil, frames: 480, now: now)
+            if (12..<24).contains(j) {
+                cleanup.process(&left, nil, frames: 480, rate: 48000, now: now + 0.001, ans: false)
+            } else {
+                cleanup.process(&left, &right, frames: 480, rate: 48000, now: now + 0.001, ans: false)
+            }
+            if j == 12 || j == 24 { XCTAssertEqual(left, tone) }
+        }
+    }
+
+    func testOppositePhaseStereoKeepsNearbyPitchAndDoubleTalk() {
+        let cleanup = CatVoiceCleanup()
+        var nearby = Energy(), speech = Energy(), residual = Energy()
+        let far = (0..<320).map { Float(2300 * sin(Double($0) * 2 * Double.pi / 32)) }
+        for j in 0..<100 {
+            let now = Double(j) / 100
+            var dry = [Float](), left = [Float](), right = [Float](), echo = [Float]()
+            for i in 0..<480 {
+                let t = Double(j * 480 + i) * 2 * Double.pi / 48000
+                let local = Float(j < 50 ? 1700 * sin(1010 * t) : 380 * sin(337 * t))
+                let reflected = Float(j < 50 ? 0 : 1600 * sin(1000 * t - 0.65))
+                dry.append(local)
+                echo.append(reflected)
+                left.append(local + reflected)
+                right.append(j < 50 ? -local : local - reflected)
+            }
+            cleanup.history.push(far, nil, frames: 320, now: now)
+            cleanup.process(&left, &right, frames: 480, rate: 48000, now: now + 0.001, ans: false)
+            if j < 50 {
+                nearby.add(dry, left)
+                nearby.add(dry, right.map { -$0 })
+            } else if j >= 55 {
+                speech.add(dry, left)
+                speech.add(dry, right)
+                residual.add(echo, zip(left, right).map { 0.5 * ($0 - $1) })
+            }
+        }
+        print("Opposite phase near, double talk, echo dB", nearby.retainedDB, speech.retainedDB, residual.attenuationDB)
+        XCTAssertLessThan(abs(nearby.retainedDB), 1)
+        XCTAssertLessThan(abs(speech.retainedDB), 0.6)
+        XCTAssertGreaterThan(residual.attenuationDB, 15)
     }
 
     func testStrongCoherentReturn() {
