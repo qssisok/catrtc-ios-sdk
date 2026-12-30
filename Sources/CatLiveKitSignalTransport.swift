@@ -448,7 +448,7 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
         joined = false
         room = nil
         listening = CatListeningPreferences()
-        stopTelemetry(finishing: finishing)
+        stopTelemetry(finishing: finishing, leaving: leaving)
         await pending?.value
         await leaving?.disconnect()
         if room == nil { releaseMusic() }
@@ -819,6 +819,7 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
         meters.sync(room, preferences: listening)
         let tracks = meters.take(listening)
         if isVoiceRoom { snapshot.soundCardMode = captureSettings.mode.rawValue }
+        snapshot.participantSID = room.localParticipant.sid?.stringValue
         music.measure(&snapshot, publishing: canPublish && isPublishing)
         snapshot.requestedChannels = channels.requested
         snapshot.channelFallback = channels.fallback(observed: snapshot.txChannels)
@@ -861,12 +862,14 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
         })
     }
 
-    private func stopTelemetry(finishing: Bool = true) {
+    private func stopTelemetry(finishing: Bool = true, leaving: Room? = nil) {
         call.observe(meters.firstPCM)
         meters.clear()
         feedback.stop()
         if finishing, let id = sessionIdentity, reporter != nil {
-            enqueue(CatGatewayTelemetryRequest(roomId: id.room, uid: id.uid, event: "leave"))
+            var sample = CatGatewayTelemetryRequest(roomId: id.room, uid: id.uid, event: "leave")
+            sample.participantSID = (leaving ?? room)?.localParticipant.sid?.stringValue
+            enqueue(sample)
         }
         reporter = nil
         sessionIdentity = nil

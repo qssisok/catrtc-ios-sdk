@@ -418,7 +418,12 @@ public final class CatMusicSession: NSObject, AudioCustomProcessingDelegate, @un
     deinit { timer?.cancel(); stopOutput() }
 
     public func audioProcessingInitialize(sampleRate: Int, channels: Int) {
-        sync { self.sampleRate = sampleRate; resetProcessing(); dsp.backing.clear() }
+        sync {
+            self.sampleRate = sampleRate
+            renderHistory.configureCapture(frames: sampleRate / 100)
+            resetProcessing()
+            dsp.backing.clear()
+        }
     }
 
     public func audioProcessingProcess(audioBuffer: LKAudioBuffer) {

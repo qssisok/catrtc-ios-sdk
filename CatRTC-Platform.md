@@ -1,4 +1,4 @@
-# CatRTC 1.9.0 开发者平台与服务端签票
+# CatRTC 1.9.1 开发者平台与服务端签票
 
 这份指南面向负责账号鉴权、语聊房、回调和质量监控的后端开发者。客户端接入前，先在开发者工作台 `/developer` 确认应用环境、音质档位与配额。使用平台分配的 HTTPS 网关，下文示例中的域名和业务标识仅作演示。
 
@@ -244,6 +244,10 @@ Authorization: Bearer <access_key_id>.<access_key_secret>
 | `/inspector/timeline` | 必填 `room_id`。最近一小时内的事件，可选时间范围与 `limit`（1 至 1000，默认 300） |
 | `/inspector/history` | 必填 `room_id`。最近 24 小时内的采样，可选 `uid`、`sender_uid`、时间范围与 `limit`（1 至 1000，默认 300） |
 | `/inspector/quality` | `days=7` 或 `days=30`，默认 7 天，按 UTC 日聚合 |
+
+从 1.9.1 起，历史接口在 `samples` 之外提供 `media_ends` 和 `media_ends_truncated`。按应用、房间、UID、`participant_sid` 匹配经过网关验签的媒体结束事件。用 `call_id` 分组，用 `sample_seq` 检查缺报。重连时同一通话可以出现多个连接。没有 SID 的旧样本不强行关联。
+
+`ended_at_ms` 按秒精度换算为 Unix 毫秒。查询起点向下取整到秒，结果截断时缩短查询区间。强行退出可能只有服务端结束记录，请勿补造 SDK 离房事件，也不要把前端连接表用作账单。
 
 排查单向无声时，将接收方传入 `uid`，说话方传入不同的 `sender_uid`。例如 `/inspector/history?room_id=demo-room&uid=member-b&sender_uid=member-a`。返回的 `samples` 使用网关收报时间 `ts`（毫秒）对齐，发送端匹配需满足同节点、同路由版本且相差不超过 1500 毫秒。查看 `truncated` 判断结果是否截断，必要时缩小时间范围。核对同一时间窗、同一会话及相同采样序号，排除重传和重复样本。未采集的指标代表未知，不能视为零。远端解码电平只能说明 SDK 解码情况，扬声器是否实际可听仍需设备验证。
 

@@ -17,7 +17,7 @@ public struct CatGatewayTokenRequest: Codable, Sendable {
         roomId: String,
         scene: String = "party_voice",
         platform: String = "ios",
-        sdkVersion: String = "1.9.0",
+        sdkVersion: String = "1.9.1",
         deviceModel: String = "iPhone",
         osVersion: String = "18.0",
         preferSoundCard: Bool = false,
@@ -97,6 +97,8 @@ public struct CatGatewayTelemetryRequest: Codable, Sendable {
     public internal(set) var rxNackCount: Int?
     public internal(set) var txRetransmitKbps: Double?
     public internal(set) var neuralNsEnabled: Bool?
+    /// Identifies this media connection. A logical call can span several connections.
+    public internal(set) var participantSID: String?
     public internal(set) var callID: String?
     public internal(set) var sampleSeq: Int?
     public internal(set) var sampledAtMs: Int64?
@@ -207,6 +209,7 @@ public struct CatGatewayTelemetryRequest: Codable, Sendable {
         case rxNackCount = "rx_nack_count"
         case txRetransmitKbps = "tx_retransmit_kbps"
         case neuralNsEnabled = "neural_ns_enabled"
+        case participantSID = "participant_sid"
         case callID = "call_id"
         case sampleSeq = "sample_seq"
         case sampledAtMs = "sampled_at_ms"
