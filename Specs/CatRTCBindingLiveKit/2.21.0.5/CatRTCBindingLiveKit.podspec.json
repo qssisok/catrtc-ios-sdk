@@ -1,0 +1,26 @@
+{
+  "name": "CatRTCBindingLiveKit",
+  "version": "2.21.0.5",
+  "summary": "LiveKit 2.21.0 with CatRTC voice-room playout recovery.",
+  "homepage": "https://github.com/qssisok/catrtc-ios-sdk",
+  "authors": "LiveKit and Keke Audio Team",
+  "license": {
+    "type": "Apache-2.0"
+  },
+  "platforms": {
+    "ios": "15.0"
+  },
+  "source": {
+    "http": "https://github.com/qssisok/catrtc-ios-sdk/releases/download/1.9.7/LiveKit.xcframework.zip",
+    "sha256": "1e8bbd394c0dfd3fb7e5ef93cc0bed572bedd1d3d7749b00b4eb4a6a7dfca4bd"
+  },
+  "vendored_frameworks": "LiveKit.xcframework",
+  "dependencies": {
+    "CatRTCBindingLiveKitWebRTC": [
+      "= 150.7871.10.3"
+    ],
+    "CatRTCBindingRustLiveKitFFI": [
+      "= 0.13.4"
+    ]
+  }
+}

@@ -68,12 +68,16 @@ final class SpeakerDoubleTalkTests: XCTestCase {
                 returned.append(leakage)
                 mic.append(x + leakage + 10*random())
             }
+            // Drive both callbacks from the sample clock. A slow CI worker
+            // must not turn contiguous 10 ms blocks into a render outage.
+            let renderTime = Double(block * 480) / 48000
+            let captureTime = renderTime + 0.001
             if echo > 0 {
-                session.renderHistory.push(Array(far.suffix(480)), nil, frames: 480, now: ProcessInfo.processInfo.systemUptime)
+                session.renderHistory.push(Array(far.suffix(480)), nil, frames: 480, now: renderTime)
             }
             var right = mic.map { 0.8 * $0 }
-            if stereo { session.processCapture(&mic, &right, frames: 480) }
-            else { session.processCapture(&mic, nil, frames: 480) }
+            if stereo { session.processCapture(&mic, &right, frames: 480, now: captureTime) }
+            else { session.processCapture(&mic, nil, frames: 480, now: captureTime) }
             // The neural processor aligns its wet and dry output by one block.
             func collect(_ metric: inout Projection) {
                 metric.add(lastNear, lastEcho, mic)
@@ -115,17 +119,17 @@ final class SpeakerDoubleTalkTests: XCTestCase {
         session.audioProcessingInitialize(sampleRate: 48000, channels: 1)
         let reference = (0..<480).map { Float(900 * sin(Double($0) * 0.12)) }
         var frame = reference
-        session.renderHistory.push(reference, nil, frames: 480, now: ProcessInfo.processInfo.systemUptime)
-        session.processCapture(&frame, nil, frames: 480)
+        session.renderHistory.push(reference, nil, frames: 480, now: 9.98)
+        session.processCapture(&frame, nil, frames: 480, now: 9.981)
         session.muteVoice(true)
         frame = reference
-        session.processCapture(&frame, nil, frames: 480)
+        session.processCapture(&frame, nil, frames: 480, now: 9.991)
         XCTAssertTrue(frame.allSatisfy { $0 == 0 })
         session.renderHistory.push(reference, nil, frames: 480, now: 10)
         session.muteVoice(false)
         var history = [Float](repeating: 0, count: 480*26)
         XCTAssertEqual(session.renderHistory.snapshot(frames: 480, now: 10.001, into: &history), 0)
-        session.processCapture(&frame, nil, frames: 480)
+        session.processCapture(&frame, nil, frames: 480, now: 10.001)
         XCTAssertTrue(frame.allSatisfy { $0 == 0 })
     }
 

@@ -20,6 +20,25 @@ def unpack(archive, expected, destination):
             source.extractall(destination, filter="data")
 
 
+def keep_ios26_screen_capture(sources):
+    """Use the Xcode 26 ReplayKit path for iOS, even when building with Xcode 27."""
+    # MacOSScreenCapturer.swift also imports the module outside its macOS class.
+    # Preserve macOS and Catalyst, and keep the public useScreenCaptureKit option.
+    guard = "canImport(ScreenCaptureKit)"
+    for file, count in {
+        "Track/Capturers/MacOSScreenCapturer.swift": 1,
+        "Track/Capturers/IOSScreenCapturer.swift": 1,
+        "Track/Capturers/ScreenCapturer.swift": 1,
+        "TrackPublications/LocalTrackPublication.swift": 1,
+        "Participant/LocalParticipant.swift": 2,
+    }.items():
+        path = sources / file
+        text = path.read_text()
+        if text.count(guard) != count:
+            raise ValueError(f"Unexpected screen capture guards in {file}")
+        path.write_text(text.replace(guard, "(!os(iOS) || targetEnvironment(macCatalyst)) && " + guard))
+
+
 def prepare(client, ffi, output):
     output.mkdir(parents=True)
     unpack(client, "3678dce99a4474e98bccbb7e4ee43dff86d7cfe20c2af028ebd95fbcaab32485", output)
@@ -27,6 +46,7 @@ def prepare(client, ffi, output):
     patch = Path(__file__).resolve().with_name("livekit-room.patch")
     subprocess.run(["patch", "-p1", "-F", "0", "-i", str(patch)],
                    cwd=output / "client-sdk-swift-2.21.0", check=True)
+    keep_ios26_screen_capture(output / "client-sdk-swift-2.21.0/Sources/LiveKit")
 
 
 if __name__ == "__main__":

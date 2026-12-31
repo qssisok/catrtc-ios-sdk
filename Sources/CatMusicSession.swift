@@ -447,7 +447,7 @@ public final class CatMusicSession: NSObject, AudioCustomProcessingDelegate, @un
     // Called under the same lock as sample collection. WebRTC provides
     // planar floats on a PCM16 scale, before the digital accompaniment.
     func processCapture(_ left: UnsafeMutablePointer<Float>, _ right: UnsafeMutablePointer<Float>?,
-                        frames: Int) {
+                        frames: Int, now: TimeInterval? = nil) {
         let direct = enhanceVoice && plan.direct
         if enhanceVoice && !direct && !dsp.micMuted && (80...480).contains(frames) && frames * 100 == sampleRate {
             processedFrame = true
@@ -455,7 +455,7 @@ public final class CatMusicSession: NSObject, AudioCustomProcessingDelegate, @un
             musicSeen = musicSeen || guardDSP.musicDetected
             feedbackSeen = feedbackSeen || guardDSP.feedbackSuppressed
             cleanup.process(left, right, frames: frames, rate: sampleRate,
-                            now: ProcessInfo.processInfo.systemUptime, aec: plan.aec,
+                            now: now ?? ProcessInfo.processInfo.systemUptime, aec: plan.aec,
                             ans: plan.ans && !guardDSP.musicDetected,
                             speaker: plan.route.speaker && !guardDSP.feedbackSuppressed)
             usedReference = usedReference || cleanup.usedReference

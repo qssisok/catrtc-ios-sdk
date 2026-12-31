@@ -37,7 +37,7 @@ def stage(binaries, livekit, output):
         if count != 1:
             raise ValueError(f"Unexpected package definition for {fw.stem}")
     source = 'path: "Sources"'
-    dependency = "s.dependency 'CatRTCBindingLiveKit', '= 2.21.0.4'"
+    dependency = "s.dependency 'CatRTCBindingLiveKit', '= 2.21.0.5'"
     if manifest.count(source) != 1 or spec.count(dependency) != 1:
         raise ValueError("Unexpected SDK manifest")
     spec = spec.replace(dependency, "s.vendored_frameworks = " +

@@ -43,6 +43,10 @@ end
 wrapper.build_configurations.each do |config|
   config.build_settings.replace('SWIFT_VERSION' => '5.0', 'SKIP_INSTALL' => 'YES')
 end
+# Emit dot-qualified module names for clients using an older Swift compiler.
+swift_flags = ['$(inherited)']
+flag = '-disable-module-selectors-in-module-interface'
+swift_flags.concat(['-Xfrontend', flag]) if `xcrun swiftc -frontend -help-hidden`.include?(flag)
 sdk.build_configurations.each do |config|
   config.build_settings.replace(
     'PRODUCT_NAME' => 'LiveKit', 'PRODUCT_BUNDLE_IDENTIFIER' => 'io.livekit.LiveKit',
@@ -50,6 +54,7 @@ sdk.build_configurations.each do |config|
     'SKIP_INSTALL' => 'NO', 'BUILD_LIBRARY_FOR_DISTRIBUTION' => 'YES',
     'INSTALL_PATH' => '$(LOCAL_LIBRARY_DIR)/Frameworks', 'DYLIB_INSTALL_NAME_BASE' => '@rpath',
     'DEFINES_MODULE' => 'YES', 'MACH_O_TYPE' => 'mh_dylib', 'SWIFT_VERSION' => '6.0',
+    'OTHER_SWIFT_FLAGS' => swift_flags,
     'HEADER_SEARCH_PATHS' => ['$(inherited)'] + modules.map { |path| "#{path}/include" },
     'SWIFT_ACTIVE_COMPILATION_CONDITIONS' => 'LK_XCFRAMEWORK',
     'SWIFT_INCLUDE_PATHS' => ['$(inherited)'] + modules, 'SWIFT_PACKAGE_NAME' => 'livekit_client_sdk_swift'
