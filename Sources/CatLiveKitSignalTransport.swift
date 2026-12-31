@@ -340,7 +340,16 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
     public var roomName: String? { sessionIdentity?.room ?? room?.name }
     public var identity: String? { room?.localParticipant.identity?.stringValue ?? sessionIdentity?.uid }
 
+    // AudioManager can initialize the shared factory before Room.connect.
+    // Never tear down another user's active factory to change its settings.
+    private func prepareRoomPlayout() {
+        #if canImport(LiveKit)
+        if isVoiceRoom { _ = LiveKitSDK.catrtcPrepareRoomAudio() }
+        #endif
+    }
+
     private func makeRoom(profile: CatAudioProfile, cryptor: CatFrameCryptor?, stereoSupported: Bool?) -> Room {
+        prepareRoomPlayout()
         channels = CatChannelPolicy(profile: profile, musicEnabled: isVoiceRoom && stereoPreference,
                                     server: stereoSupported, capture: CatAppleMusicBus.available)
         let options = Self.roomOptions(profile: profile, isVoiceRoom: isVoiceRoom,
@@ -466,6 +475,7 @@ public final class CatLiveKitTransport: NSObject, CatRTCTransportDriver, RoomDel
 
     public func preferSpeaker(_ enabled: Bool) {
         #if os(iOS)
+        prepareRoomPlayout()
         AudioManager.shared.isSpeakerOutputPreferred = enabled
         #endif
     }

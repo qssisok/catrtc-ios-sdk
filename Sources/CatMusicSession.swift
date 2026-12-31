@@ -77,6 +77,7 @@ public final class CatMusicSession: NSObject, AudioCustomProcessingDelegate, @un
     private var plan = CatCaptureSettings().resolve(profile: .musicStereo, route: .init())
     private var musicSeen = false, feedbackSeen = false, usedReference = false
     private var processedFrame = false
+    private var previousSpeechOnset = false
     var renderHistory: CatRenderHistory { cleanup.history }
 
     func setVoiceCleanup(_ enabled: Bool) {
@@ -93,6 +94,7 @@ public final class CatMusicSession: NSObject, AudioCustomProcessingDelegate, @un
         dsp.resetVoice()
         dsp.channels = nil
         processedFrame = false
+        previousSpeechOnset = false
         musicSeen = false
         feedbackSeen = false
         usedReference = false
@@ -188,6 +190,7 @@ public final class CatMusicSession: NSObject, AudioCustomProcessingDelegate, @un
             // Resetting the denoiser discards a buffered 10 ms of real input.
             guard dsp.micMuted != muted else { return }
             resetProcessing()
+            if plan.route.speaker { renderHistory.reset() }
             dsp.micMuted = muted
             if muted { dsp.ear = false }
         }
@@ -453,10 +456,14 @@ public final class CatMusicSession: NSObject, AudioCustomProcessingDelegate, @un
             feedbackSeen = feedbackSeen || guardDSP.feedbackSuppressed
             cleanup.process(left, right, frames: frames, rate: sampleRate,
                             now: ProcessInfo.processInfo.systemUptime, aec: plan.aec,
-                            ans: plan.ans && !guardDSP.musicDetected)
+                            ans: plan.ans && !guardDSP.musicDetected,
+                            speaker: plan.route.speaker && !guardDSP.feedbackSuppressed)
             usedReference = usedReference || cleanup.usedReference
             if plan.ans {
-                neural?.process(left, right, frames: frames, rate: sampleRate, protectMusic: guardDSP.musicDetected)
+                // RNNoise returns the previous post-AEC block, not this input.
+                neural?.process(left, right, frames: frames, rate: sampleRate,
+                                protectMusic: guardDSP.musicDetected || previousSpeechOnset)
+                previousSpeechOnset = cleanup.speechOnset
             }
             if plan.agc {
                 gain.process(left, right, frames: frames, protectMusic: guardDSP.musicDetected || guardDSP.feedbackSuppressed)

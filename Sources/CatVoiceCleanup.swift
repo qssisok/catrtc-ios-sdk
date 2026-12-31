@@ -225,6 +225,9 @@ final class CatVoiceCleanup {
     private var size = 0
     private(set) var processed = false
     private(set) var usedReference = false
+    private(set) var speechOnset = false
+    private var residualFloor: Float = 0
+    private var onsetBlocks = 0
 
     func reset() {
         leftOnlySearch = false
@@ -237,20 +240,42 @@ final class CatVoiceCleanup {
         noise = 0
         processed = false
         usedReference = false
+        speechOnset = false
+        residualFloor = 0
+        onsetBlocks = 0
+    }
+
+    private struct Projection {
+        let offset: Int
+        let input: Float
+        let remainder: Float
+
+        // Finish the original bounded projection on protected frames. A
+        // second reflection may have removed part of it already, so never
+        // subtract more than is still coherent with this exact reference.
+        func finish(_ channel: UnsafeMutablePointer<Float>, reference: UnsafePointer<Float>, n: vDSP_Length) {
+            let ref = reference + offset
+            var power: Float = 0, dot: Float = 0
+            vDSP_svesq(ref, 1, &power, n)
+            vDSP_dotpr(channel, 1, ref, 1, &dot, n)
+            guard power > 0, remainder * dot > 0 else { return }
+            var correction = abs(dot) < abs(remainder) * power ? -dot / power : -remainder
+            vDSP_vsma(ref, 1, &correction, channel, 1, channel, 1, n)
+        }
     }
 
     // Stereo microphones need not share the same acoustic phase. For a
     // coherent block refine each path within half a millisecond of the mix.
     private func subtractEcho(_ channel: UnsafeMutablePointer<Float>, _ count: Int,
-                              offset: Int, length: Int, refine: Bool, periodic: Bool) {
+                              offset: Int, length: Int, refine: Bool, periodic: Bool) -> Projection? {
         let n = vDSP_Length(count)
         var energy: Float = 0
         vDSP_svesq(channel, 1, &energy, n)
-        guard energy.isFinite, energy > Float(count) else { return }
+        guard energy.isFinite, energy > Float(count) else { return nil }
         let radius = refine ? count / 20 : 0
         var best: Float = 0, scale: Float = 0
         var winner = offset
-        search.render.withUnsafeBufferPointer { samples in
+        return search.render.withUnsafeBufferPointer { samples in
             let start = samples.baseAddress!
             for i in max(0, offset - radius)...min(length - count, offset + radius) {
                 var power: Float = 0, dot: Float = 0
@@ -264,12 +289,35 @@ final class CatVoiceCleanup {
                     winner = i
                 }
             }
-            guard best.isFinite, best > (periodic ? 0.20 : 0.30) * energy else { return }
+            guard best.isFinite, best > (periodic ? 0.20 : 0.30) * energy else { return nil }
             let limit: Float = best > 0.90 * energy ? 1.75 : 1
             let fraction: Float = periodic && best > 0.80 * energy ? 0.995 : 0.95
             var amount = -max(-limit, min(limit, scale)) * fraction
             vDSP_vsma(start + winner, 1, &amount, channel, 1, channel, 1, n)
+            guard abs(scale) <= limit else { return nil }
+            return Projection(offset: winner, input: energy, remainder: scale + amount)
         }
+    }
+
+    // Only protect a short independent onset after cancelling a confirmed
+    // loudspeaker return. The residual must rise above its recent floor,
+    // exceed the 5% amplitude left by the projection and show some structure.
+    private func hasSpeechOnset(input: Float, energy: Float, cross: Float, power: Float) -> Bool {
+        guard input > 0, energy < 0.85 * input else {
+            onsetBlocks = 0
+            return false
+        }
+        defer {
+            if residualFloor == 0 { residualFloor = max(1, power) }
+            residualFloor += (power < residualFloor ? 0.35 : 0.04) * (power - residualFloor)
+        }
+        guard residualFloor > 0, power > max(2500, 2 * residualFloor),
+              energy > 0.006 * input, abs(cross) > 0.25 * energy else {
+            onsetBlocks = 0
+            return false
+        }
+        onsetBlocks += 1
+        return onsetBlocks <= 10
     }
 
     // Equal and opposite microphone returns vanish in the average. Use a
@@ -290,7 +338,8 @@ final class CatVoiceCleanup {
     }
 
     func process(_ left: UnsafeMutablePointer<Float>, _ right: UnsafeMutablePointer<Float>?,
-                 frames n: Int, rate: Int, now: TimeInterval, aec: Bool = true, ans: Bool = true) {
+                 frames n: Int, rate: Int, now: TimeInterval, aec: Bool = true, ans: Bool = true,
+                 speaker: Bool = false) {
         guard (80...480).contains(n), rate == n * 100, now.isFinite else {
             reset()
             history.reset()
@@ -304,6 +353,12 @@ final class CatVoiceCleanup {
         processed = true
         let length = aec ? history.snapshot(frames: n, now: now, into: &search.render) : 0
         usedReference = length >= n
+        speechOnset = false
+        var leftPath: Projection?, rightPath: Projection?
+        if !speaker || !ans || !usedReference {
+            residualFloor = 0
+            onsetBlocks = 0
+        }
         search.prepare(length, frame: n)
         // Require the same path on consecutive frames. Fit the secondary
         // reflection against the residual, never against the original mix.
@@ -333,8 +388,12 @@ final class CatVoiceCleanup {
                 }
                 let offset = length - n - lag
                 let refine = right != nil && (search.coherent || search.periodic)
-                subtractEcho(left, n, offset: offset, length: length, refine: refine, periodic: search.periodic)
-                if let right { subtractEcho(right, n, offset: offset, length: length, refine: refine, periodic: search.periodic) }
+                let l = subtractEcho(left, n, offset: offset, length: length, refine: refine, periodic: search.periodic)
+                let r = right.flatMap { subtractEcho($0, n, offset: offset, length: length, refine: refine, periodic: search.periodic) }
+                if path == 0 && speaker {
+                    leftPath = l
+                    rightPath = r
+                }
             }
         }
 
@@ -352,7 +411,20 @@ final class CatVoiceCleanup {
         vDSP_dotpr(dominant, 1, dominant + 1, 1, &cross, vDSP_Length(n - 1))
         guard energy.isFinite else { reset(); return }
         let power = energy / Float(n)
-        let voiced = abs(cross) > 0.62 * energy || power > 360_000 ||
+        if let leftPath, right == nil || rightPath != nil {
+            let input = max(leftPath.input, rightPath?.input ?? 0)
+            speechOnset = hasSpeechOnset(input: input, energy: energy, cross: cross, power: power)
+            if speechOnset {
+                search.render.withUnsafeBufferPointer { samples in
+                    let ref = samples.baseAddress!
+                    leftPath.finish(left, reference: ref, n: nSamples)
+                    if let right { rightPath?.finish(right, reference: ref, n: nSamples) }
+                }
+            }
+        } else {
+            onsetBlocks = 0
+        }
+        let voiced = speechOnset || abs(cross) > 0.62 * energy || power > 360_000 ||
             (trained >= 10 && power > max(144, 4 * noise))
         if voiced {
             hangover = 10

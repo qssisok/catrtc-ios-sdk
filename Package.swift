@@ -22,12 +22,12 @@ let package = Package(
         ),
         .binaryTarget(
             name: "LiveKit",
-            url: "https://github.com/livekit/client-sdk-swift-xcframework/releases/download/2.21.0/LiveKit.xcframework.zip",
-            checksum: "e83815fb1fa61c03a3d3781f77ceebf4d81fcc8ae4a57580b3be58ff6a9f1c8d"
+            url: "https://github.com/qssisok/catrtc-ios-sdk/releases/download/1.9.6/LiveKit.xcframework.zip",
+            checksum: "f201f53498125a071e9e2dd75a607a8c4fc284deca53a2d94327125686cf1899"
         ),
         .binaryTarget(
             name: "LiveKitWebRTC",
-            url: "https://github.com/qssisok/catrtc-ios-sdk/releases/download/1.4.0/LiveKitWebRTC.xcframework.zip",
+            url: "https://github.com/qssisok/catrtc-ios-sdk/releases/download/1.9.6/LiveKitWebRTC.xcframework.zip",
             checksum: "76b5cc79d965157244b6b8e2e5080831e2fbbaa0482cf173d51cc6e32991db37"
         ),
         .binaryTarget(

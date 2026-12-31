@@ -1,0 +1,46 @@
+--- a/Sources/LiveKit/Core/RTC.swift
++++ b/Sources/LiveKit/Core/RTC.swift
+@@ -144,2 +144,3 @@
+         var isInitialized: Bool = false
++        var catrtcRoomAudio = false
+         // Set once `encoderFactory` has resolved and captured the custom factory.
+@@ -193,5 +194,5 @@
+         // Update pc init lock
+-        let (admType, bypassVoiceProcessing) = pcFactoryState.mutate {
++        let (admType, bypassVoiceProcessing, roomAudio) = pcFactoryState.mutate {
+             $0.isInitialized = true
+-            return ($0.admType, $0.bypassVoiceProcessing)
++            return ($0.admType, $0.bypassVoiceProcessing, $0.catrtcRoomAudio)
+         }
+@@ -204,3 +205,7 @@
+         // Both engage only when the server negotiates them.
+-        LKRTCPeerConnectionFactory.configureFieldTrials("\(kLKRTCFieldTrialIceHandshakeDtlsKey)/\(kLKRTCFieldTrialEnabledValue)/")
++        var trials = "\(kLKRTCFieldTrialIceHandshakeDtlsKey)/\(kLKRTCFieldTrialEnabledValue)/"
++        if roomAudio {
++            trials += "WebRTC-Audio-NetEqDelayManagerConfig/quantile:0.95,forget_factor:0.97,resample_interval_ms:40/"
++        }
++        LKRTCPeerConnectionFactory.configureFieldTrials(trials)
+
+@@ -332 +337,12 @@
+ }
++
++// CatRTC addition. Opt in before the process-wide factory is initialized.
++// Preserve the active factory when another client has already started it.
++extension LiveKitSDK {
++    @objc public static func catrtcPrepareRoomAudio() -> Bool {
++        RTC.pcFactoryState.mutate {
++            if !$0.isInitialized { $0.catrtcRoomAudio = true }
++            return $0.catrtcRoomAudio
++        }
++    }
++}
+--- a/Sources/LiveKit/Core/Room+Engine.swift
++++ b/Sources/LiveKit/Core/Room+Engine.swift
+@@ -174,3 +174,7 @@
+         let rtcConfiguration = LKRTCConfiguration.liveKitDefault()
++        // CatRTC addition. Keep the packet capacity and accelerate recovery.
++        if RTC.pcFactoryState.catrtcRoomAudio {
++            rtcConfiguration.audioJitterBufferFastAccelerate = true
++        }
+
+         // Set iceServers provided by the server
