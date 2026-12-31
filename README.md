@@ -1,27 +1,39 @@
 # CatRTC 语音 SDK 接入指南
 
-> **1.9.3**　三端常规语音兼容 1.9.1 网关。整房切换需 1.9.3 网关和双引擎宿主。更新客户端依赖后重新编译应用。iOS 安装见第 02 节，Android 和 Windows 见第 05、06 节，iOS 主播声卡与 3A 见第 10 节。
+> **1.9.4**　三端常规语音兼容 1.9.1 网关。整房切换需 1.9.3 网关和双引擎宿主。更新客户端依赖后重新编译应用。iOS 安装见第 02 节，Android 和 Windows 见第 05、06 节，iOS 主播声卡与 3A 见第 10 节。
 
 如果应用已有账号、语聊房和麦位服务，可以按以下步骤接入。先让两位用户进入同一房间，再由业务服务端授权上麦。SDK 负责音频设备、媒体连接、发布订阅与质量采样。
 
 | 平台 | 版本与安装方式 | 当前能力 |
 | --- | --- | --- |
-| iOS 15+ | CatRTCKit 1.9.3 · CocoaPods / SwiftPM | 媒体音、双声道伴奏、同一音轨动态调码率与残余回声处理 |
-| Android 8+ | [Maven / AAR](https://github.com/qssisok/catrtc-android-sdk) 1.9.3 | 媒体音、双讲回声消除、语音降噪与弱网恢复 |
-| Windows x64 | [NuGet](https://github.com/qssisok/catrtc-windows-sdk) 1.9.3 | .NET 8、WASAPI 共享媒体音、回声消除与伴奏 |
+| iOS 15+ | CatRTCKit 1.9.4 · CocoaPods / SwiftPM | 媒体音、双声道伴奏、同一音轨动态调码率与残余回声处理 |
+| Android 8+ | [Maven / AAR](https://github.com/qssisok/catrtc-android-sdk) 1.9.4 | 媒体音、双讲回声消除、语音降噪与弱网恢复 |
+| Windows x64 | [NuGet](https://github.com/qssisok/catrtc-windows-sdk) 1.9.4 | .NET 8、WASAPI 共享媒体音、回声消除与伴奏 |
 
-[在线开发者指南](https://qssisok.github.io/catrtc-ios-sdk/) · [iOS 发行版](https://github.com/qssisok/catrtc-ios-sdk/releases/tag/1.9.3) · [Android 发行版](https://github.com/qssisok/catrtc-android-sdk/releases/tag/v1.9.3) · [Windows 发行版](https://github.com/qssisok/catrtc-windows-sdk/releases/tag/v1.9.3)
+[在线开发者指南](https://qssisok.github.io/catrtc-ios-sdk/) · [iOS 发行版](https://github.com/qssisok/catrtc-ios-sdk/releases/tag/1.9.4) · [Android 发行版](https://github.com/qssisok/catrtc-android-sdk/releases/tag/v1.9.4) · [Windows 发行版](https://github.com/qssisok/catrtc-windows-sdk/releases/tag/v1.9.4)
 
 **从 1.7 升级**　先备份网关持久化目录并单独保管主密钥，再升级服务端。保持原有应用编号、签票回调和业务房号。开始灰度前，通过第 18 节验证项目授权，按第 19 节检查账期和测试价，再按第 08 节验证媒体与补报。部署边界见第 20 节。
 
 **第一次接入**　为每个产品、每套环境创建独立应用。同一产品的三端共用 AppID。先完成业务签票，再按第 02、05、06 节分别安装客户端，用两个不同账号验收通话。第 11 至 17 节包含完整开发者平台操作、服务端示例、回调与用量说明。
 
-[下载六种语言的服务端签票示例（ZIP）](https://github.com/qssisok/catrtc-ios-sdk/releases/download/1.9.3/catrtc-token-sdk-1.9.3.zip) · [平台 API 手册（Markdown）](https://github.com/qssisok/catrtc-ios-sdk/blob/1.9.3/CatRTC-Platform.md)
+[下载六种语言的服务端签票示例（ZIP）](https://github.com/qssisok/catrtc-ios-sdk/releases/download/1.9.4/catrtc-token-sdk-1.9.4.zip) · [平台 API 手册（Markdown）](https://github.com/qssisok/catrtc-ios-sdk/blob/1.9.4/CatRTC-Platform.md)
 
 ## 01 · 接入前准备
 
+**客户端只配置三项**
+
+| 字段 | 示例或来源 |
+| --- | --- |
+| AppID | 平台创建的应用编号，按字符串传递。测试与生产各用一套。 |
+| gatewayURL | 可信 HTTPS 根地址，如 `https://rtc.example.com`。可带端口，不填私有路径、接口名、参数或片段。 |
+| businessToken | 业务后端针对当前登录用户和房间签发的短期 `catrtc-join` JWT 原文，不含 `Bearer ` 前缀。 |
+
+网关地址由应用可信配置提供，切勿从外部链接或票面决定请求目的地。网关需直接提供根目录下的 `/v2/rtc/` 接口，反向代理在服务端转发。旧的邀请链接仍按原协议工作，删掉路径不会把它转换成应用网关。
+
+三端调用 `CatGatewayClient.fromBusinessToken`（C# 为 `FromBusinessToken`）。SDK 自动读取 UID、房间和场景，网关验签并核对权限。宿主无需填写 UID、拼接路径或手写鉴权头。票据更新后先调用 `updateBusinessToken`（C# 为 `UpdateBusinessToken`），成功后再续期媒体票。更换应用、用户、房间或场景时先离房，再创建新实例。已有 UID 和取票回调接口继续可用。
+
 1. 使用平台运营方提供的 HTTPS 网关和开发者中心 `/developer`。首次由运营方创建应用、设置配额并交付开发者凭证。测试和正式环境分别管理。
-2. 服务端在用户登录和申请上麦时核验身份、房间成员资格与麦位。使用 AppSecret 在业务服务端签发短期业务 Token。将取票回调传给 SDK，首次进房、权限更新和恢复连接都使用当前有效的授权。
+2. 服务端在用户登录和申请上麦时核验身份、房间成员资格与麦位。使用 AppSecret 在业务服务端签发短期业务 Token。首次进房、权限更新和恢复连接都使用当前有效的授权。
 3. SDK 访问 `/v2/rtc/token` 换取媒体会话，使用 WSS 连接分配的媒体节点。AppID 和业务房间共同确定媒体房。UI、回调和监控使用业务房间号。不要自行拼接物理房名或让不同应用复用媒体票。
 4. 服务端密钥、平台管理凭证和 WebhookSecret 不得下发到 App。禁止在埋点、工单、URL 或应用日志中记录完整请求头、密钥、票据和媒体会话。公开分发的 SDK 自身不包含托管的网关或媒体服务。
 
@@ -29,7 +41,7 @@
 
 | 场景 | 应用模式的处理方式 |
 | --- | --- |
-| 进房 | 服务端以登录账号为准签发 Token，默认听众可订阅、不可发布。宿主回调仅返回 Token 原文。 |
+| 进房 | 服务端以登录账号为准签发 Token，默认听众可订阅、不可发布。业务 Token 保存在进程内存中。 |
 | 上麦 | 业务端原子分配席位，重新签发允许发布的 Token，客户端更新授权并确认麦位。仅在用户主动开麦后开始发声。 |
 | 下麦与禁言 | 先停止本地发布。业务端撤销席位并禁止再次签发发布票。需要立即限制既有连接时用 `POST /v1/apps/{app}/rooms/action` 执行 mute。再次允许发布前由有权限的管理端解除限制。 |
 | 心跳和恢复 | 宿主以业务服务端确认的心跳和麦位快照为准。断网后复核授权、重新取票并恢复订阅，保持用户的闭麦意愿。 |
@@ -109,13 +121,13 @@ platform :ios, '15.0'
 
 target 'YourApp' do
   use_frameworks!
-  pod 'CatRTCKit', '1.9.3'
+  pod 'CatRTCKit', '1.9.4'
 end
 ~~~
 
 运行 `pod install --repo-update`，在 Xcode 打开生成的 xcworkspace。升级旧项目时执行 `pod update CatRTCKit CatRTCBindingLiveKit CatRTCBindingLiveKitWebRTC --repo-update`，并提交新的锁文件。安装会下载上游 LiveKit 2.21.0、RustLiveKitFFI 0.13.4 和 CatRTC 的 WebRTC 发行包。请移除重复的同名框架或其他来源的 WebRTC，避免链接到固定单声道的旧实现。
 
-使用 SwiftPM 时，在 Xcode 的 Add Package Dependencies 中添加 `https://github.com/qssisok/catrtc-ios-sdk.git`，选择 Exact Version 1.9.3 和产品 CatRTCKit。一个应用目标只选一种安装方式。
+使用 SwiftPM 时，在 Xcode 的 Add Package Dependencies 中添加 `https://github.com/qssisok/catrtc-ios-sdk.git`，选择 Exact Version 1.9.4 和产品 CatRTCKit。一个应用目标只选一种安装方式。
 
 在 Info.plist 添加 `NSMicrophoneUsageDescription`，说明用户开麦后将向同房成员发送声音。局域网开发联调按需配置 `NSLocalNetworkUsageDescription`。发布环境使用 HTTPS 和 WSS。
 
@@ -123,7 +135,7 @@ iPhone 的音乐档使用媒体音量。外放开麦时核对 `PlayAndRecord` �
 
 ## 03 · iOS 快速开始
 
-下例展示房间内的完整调用顺序。保留一个 RoomAudio 强引用，在主线程调用。SDK 通过业务取票回调换取会话。把同一个实例绑定到当前房间，从进房到退房期间保持存活。
+下例展示房间内的完整调用顺序。保留一个 RoomAudio 强引用，在主线程调用。SDK 通过业务 Token 换取会话。把同一个实例绑定到当前房间，从进房到退房期间保持存活。
 
 ~~~swift
 import Foundation
@@ -138,17 +150,18 @@ final class RoomAudio {
     private var generation = UUID()
     private var intent = UUID()
 
-    init(gatewayURL: URL, appID: String, uid: String, listener: CatRTCEventDelegate,
-         ticket: @escaping CatGatewayClient.TicketProvider,
+    init(gatewayURL: URL, appID: String, businessToken: String,
+         listener: CatRTCEventDelegate,
          routeChanged: @escaping (CatRoomRoute) -> Void) throws {
-        gateway = try CatGatewayClient(baseURL: gatewayURL, appID: appID, uid: uid,
-                                       tokenProvider: ticket)
+        gateway = try CatGatewayClient.fromBusinessToken(
+            baseURL: gatewayURL, appID: appID, businessToken: businessToken)
         engine = CatRTCEngineManager(gatewayClient: gateway)
         engine.delegate = listener
         engine.onRoomRouteChanged = routeChanged
     }
 
-    func join(roomID: String, completion: @escaping (Int) -> Void) async throws {
+    func join(completion: @escaping (Int) -> Void) async throws {
+        guard let roomID = gateway.businessRoomID else { throw URLError(.userAuthenticationRequired) }
         guard room == nil else { throw URLError(.cannotConnectToHost) }
         generation = UUID()
         let attempt = generation
@@ -157,7 +170,8 @@ final class RoomAudio {
         join(config, completion: completion)
     }
 
-    func renew() async throws {
+    func renew(_ businessToken: String) async throws {
+        guard gateway.updateBusinessToken(businessToken) else { throw URLError(.userAuthenticationRequired) }
         try await engine.renewToken()
     }
 
@@ -243,8 +257,8 @@ final class RoomAudio {
 }
 ~~~
 
-1. 初始化时提供 AppID、UID 和业务取票回调，调用 `try await audio.join(roomID: roomID, completion: completion)`。成功后自动订阅远端音轨，默认听众、闭麦。代理对象为弱引用，页面或房间管理器需持有 listener。
-2. 用户申请上麦。业务服务确认席位后调用 `try await audio.renew()` 更新媒体发布权限，成功后，在请求最新麦位列表前取 `requestStamp()`，收到结果后调用 `seatSnapshot(onSeat:stamp:)`。用户主动点开麦时执行 `await audio.unmute()`。
+1. 初始化时提供网关根地址、AppID 和业务 Token，调用 `try await audio.join(completion: completion)`。成功后自动订阅远端音轨，默认听众、闭麦。代理对象为弱引用，页面或房间管理器需持有 listener。
+2. 用户申请上麦。业务服务确认席位并签发新票后调用 `try await audio.renew(newBusinessToken)` 更新媒体发布权限，成功后，在请求最新麦位列表前取 `requestStamp()`，收到结果后调用 `seatSnapshot(onSeat:stamp:)`。用户主动点开麦时执行 `await audio.unmute()`。
 3. 闭麦调用 `mute()`，保留听众播放。下麦先闭麦，再请求业务服务释放麦位并撤销 SFU 授权。被移下麦位或被禁言也要立即停止本地发布。
 4. 退房时结束房间保活和麦位轮询，调用 `leave`，等待完成回调再进下一房间。失败重试也要等待旧连接清理完成。
 
@@ -269,7 +283,7 @@ iPhone 真机组件按当前发送流的 SSRC 找到音频轨，修改同一发�
 | 房间心跳成功 | 将心跳请求前的 requestStamp() 传给 heartbeatConfirmed(stamp:)。返回 true 时立即拉取新麦位快照。 |
 | 麦位变化或轮询 | 使用最新服务端快照调用 confirmRoomMicList。增量消息使用 isSnapshot=false，不能替代过期恢复所需的快照。 |
 | 定时检查 | 周期调用 checkLease()。任一确认超过 60 秒时停发并更新 UI。建议心跳间隔 15 秒，麦位快照间隔 30 秒。恢复后等待用户重新开麦。 |
-| Token 即将过期 | 在 catRtcTokenPrivilegeWillExpire 中调用 `try await audio.renew()`，取票失败时保持闭麦并由业务层处理。更换服务商、房间或加密上下文时重新进房。 |
+| Token 即将过期 | 在 catRtcTokenPrivilegeWillExpire 中调用 `try await audio.renew(newBusinessToken)`，取票失败时保持闭麦并由业务层处理。更换服务商、房间或加密上下文时重新进房。 |
 | 重新上麦 | 已发布的连接被收回授权后，再开麦会重新查询当前授权并重建媒体连接。普通闭麦再打开沿用连接。 |
 | 远端静音 | setMuteAllRemoteAudioStreams(true) 只影响本机接收播放。解除时传 false。 |
 | 麦克风静音 | setMuteLocalAudioStream(true) 停止本地麦克风发布。它不替代服务端撤销权限。 |
@@ -288,11 +302,11 @@ iPhone 真机组件按当前发送流的 SSRC 找到音频轨，修改同一发�
 
 ## 05 · Android 接入
 
-**1.9.3 · Android 8.0+ · arm64-v8a / armeabi-v7a · JDK 17**
+**1.9.4 · Android 8.0+ · arm64-v8a / armeabi-v7a · JDK 17**
 
 用同一 AppID 下两个不同的 UID 加入同一语聊房，即可在 Android、iOS 和 Windows 之间收发语音。上麦后由用户控制麦克风，下麦后继续收听。网关与 SFU 由接入方部署。
 
-[版本记录](https://github.com/qssisok/catrtc-android-sdk/blob/v1.9.3/CHANGELOG.md)
+[版本记录](https://github.com/qssisok/catrtc-android-sdk/blob/v1.9.4/CHANGELOG.md)
 
 **安装**
 
@@ -321,18 +335,18 @@ android {
 }
 
 dependencies {
-    implementation("com.keke.catrtc:catrtc-android-sdk:1.9.3")
+    implementation("com.keke.catrtc:catrtc-android-sdk:1.9.4")
 }
 ~~~
 
-需要本地源时，从 [Android 发行页](https://github.com/qssisok/catrtc-android-sdk/releases/tag/v1.9.3) 下载 `catrtc-maven.zip`，按 SHA256SUMS 校验并解压至项目根目录的 catrtc-maven 文件夹。将第一个仓库的 URL 表达式替换为 `uri(rootDir.resolve("catrtc-maven"))`。第三方依赖仍从 Google Maven、Maven Central 和上述 JitPack 源获取。
+需要本地源时，从 [Android 发行页](https://github.com/qssisok/catrtc-android-sdk/releases/tag/v1.9.4) 下载 `catrtc-maven.zip`，按 SHA256SUMS 校验并解压至项目根目录的 catrtc-maven 文件夹。将第一个仓库的 URL 表达式替换为 `uri(rootDir.resolve("catrtc-maven"))`。第三方依赖仍从 Google Maven、Maven Central 和上述 JitPack 源获取。
 
 **语聊房接入**
 
 1. 在开发者平台创建应用，用 AppID 初始化客户端。AppSecret 仅保存在业务服务端。业务服务先校验登录用户、房间准入和麦位，再为该 AppID、UID 和业务房间签发短期入房 Token。
-2. 调用下方的 `applicationGateway`。传入 HTTPS 网关和取票函数，函数按 UID 与房间 ID 返回有效 Token 原文，去掉 Bearer 前缀。SDK 会在后台取票、续期、重连、查询路由和上报降级时调用它。票据应匹配当前麦位。遥测仅使用网关换发的媒体凭证。
-3. 创建 RoomAudio，传入同一个网关、CatRtcEventListener 实现和采样处理函数。调用 `join(roomId)`，收到 0 后以听众身份收听。收到 `onTokenPrivilegeWillExpire` 时调用 `renew`。回调返回 false 时应先核对房间、麦位、票据和网络，再决定是否重试。
-4. 需要先选路或指定首选地域时，在后台线程调用 `requestSession`，以返回的服务商、声道能力和路由版本为准。CatRTC 的会话可交给 `join(config)`，其他服务商的会话转交对应引擎。两种入房方式选一种即可。
+2. 调用 `applicationGateway(baseUrl, appId, businessToken)`。网关使用 HTTPS 根地址，可带端口和末尾斜杠，不能带业务路径、查询参数、片段或登录信息。传入服务端签发的 `catrtc-join` 业务 Token 原文，不加 Bearer 前缀。请勿打印或持久化票据。客户端从票中读取用户、房间与场景，最终由网关验签和授权。仅隔离测试时可显式允许 HTTP/WS。
+3. 创建 `RoomAudio`，传入同一个网关、事件监听器和采样处理函数。调用 `joinBound`，收到 0 后以听众身份收听。核对当前登录账号与 `gateway.userId`、当前业务房间与 `gateway.businessRoomId`。在业务票过期前和收到 `onTokenPrivilegeWillExpire` 时，由宿主向业务后端申请新票，串行调用 `renewBusinessToken`。失败后核对鉴权、网络和房间状态。身份、房间或场景变更时先退房，再创建新实例。
+4. 需要指定首选地域时，在后台线程调用 `requestSession`，传入与票据一致的 UID 和房间号，以返回的声道能力和路由版本为准。将返回会话交给 `join(config)`。两种入房方式选一种即可。
 5. 用户点击上麦后，申请 RECORD_AUDIO 运行时权限。Android 12 及以上访问蓝牙设备信息时申请 BLUETOOTH_CONNECT。等待业务服务确认 SFU 已授权，再调用 takeSeat。主播默认可以保持闭麦，由用户主动开麦。
 6. 闭麦调用 mute(true)，恢复时传 false。下麦立即停止本地发布，并让业务服务收回发布权限。退出页面或切换房间前调用 leave，等回调完成后再入房。
 
@@ -341,6 +355,10 @@ import android.content.Context
 import com.keke.catrtc.*
 import com.keke.catrtc.network.CatGatewayClient
 
+fun applicationGateway(baseUrl: String, appId: String, businessToken: String) =
+    CatGatewayClient.fromBusinessToken(baseUrl, appId, businessToken)
+
+// 原有按用户、房间自动取票的应用也可继续使用回调方式。
 fun applicationGateway(
     baseUrl: String,
     appId: String,
@@ -375,7 +393,7 @@ fun describeNetwork(s: CatMediaSample): String = listOfNotNull(
 
 class RoomAudio(
     context: Context,
-    gateway: CatGatewayClient,
+    private val gateway: CatGatewayClient,
     listener: CatRtcEventListener,
     sample: (CatMediaSample) -> Unit
 ) {
@@ -390,6 +408,13 @@ class RoomAudio(
 
     fun setSoundCardMode(mode: String) = rtc.setSoundCardMode(mode)
     fun setAudio3A(aec: Boolean, ans: Boolean, agc: Boolean) = rtc.setAudio3A(aec, ans, agc)
+
+    fun joinBound(result: (Int) -> Unit) =
+        rtc.joinRoom(requireNotNull(gateway.businessRoomId), result)
+
+    fun renewBusinessToken(next: String, result: (Boolean) -> Unit) {
+        if (gateway.updateBusinessToken(next)) rtc.renewToken(result) else result(false)
+    }
 
     fun join(roomId: String, result: (Int) -> Unit) = rtc.joinRoom(roomId, result)
 
@@ -427,7 +452,13 @@ class RoomAudio(
 }
 ~~~
 
-**1.9.3 · 主播声卡**
+**按业务票绑定房间**
+
+更新依赖后重新编译应用，进房后在水晶球核对 SDK 版本。新入口从业务票读取 `party_voice` 或 `1v1_voice`，取票、重连和续期沿用相同场景。只在当前应用、账号、房间和场景一致时替换票据，格式或范围校验失败时保留原票。替换只影响后续请求，需再调用 `renewToken` 更新当前媒体连接。麦位仍须由业务服务授权，遥测继续使用媒体票。请勿将媒体 JWT、AppSecret 或管理凭据传给新入口。
+
+原有 `CatGatewayClient(baseUrl, appId, uid, tokenProvider = ticket)` 保持兼容，适合反向代理有路径前缀或由宿主在每次请求时提供新票的场景。此时 `businessRoomId` 为空，使用 `join(roomId)` 和 `renew`，无需调用 `updateBusinessToken`。
+
+**1.9.4 · 主播声卡**
 
 从业务认可的上麦流程接入。申请媒体票时可在 `gateway.fetchTokenSession(uid, roomId, preferSoundCard = true)` 中请求声卡档。最终编码档位以网关返回为准。设备热插拔和下列接口都不会授予麦权，也不会改变用户的闭麦选择。
 
@@ -531,7 +562,7 @@ class RoomAudio(
 
 **人声处理**　双声道音乐档下，麦克风先通过独立回声消除，再进入本地降噪和音效处理，最后才混入左右伴奏。回声参考来自真实远端播放和本地伴奏。算法在最近的播放历史中检索主反射，连续确认清晰的时延变化后切换参考点并重建自适应滤波。双讲和有歧义的周期信号不会单独触发切换。设备路由变化、静音和撤麦时重置处理历史。
 
-降噪使用 [Xiph RNNoise v0.1](https://github.com/xiph/rnnoise/tree/v0.1) 内置模型和 SpeexDSP 频谱估计，结合谐波连续性、语音概率和噪声底保护近讲人声。两条处理支路共享一帧 10 ms 的对齐延迟。模型不可用时保留可用的传统降噪。语音和兼容单声道路径使用 WebRTC 回声消除，48 kHz 单声道处理可用时再单独处理人声。已确认的声卡直通绕过 3A。库的来源和本地修改见 [CMake 构建文件](https://github.com/qssisok/catrtc-android-sdk/blob/v1.9.3/src/main/cpp/CMakeLists.txt)，AAR 的 assets 包含两个第三方许可。
+降噪使用 [Xiph RNNoise v0.1](https://github.com/xiph/rnnoise/tree/v0.1) 内置模型和 SpeexDSP 频谱估计，结合谐波连续性、语音概率和噪声底保护近讲人声。两条处理支路共享一帧 10 ms 的对齐延迟。模型不可用时保留可用的传统降噪。语音和兼容单声道路径使用 WebRTC 回声消除，48 kHz 单声道处理可用时再单独处理人声。已确认的声卡直通绕过 3A。库的来源和本地修改见 [CMake 构建文件](https://github.com/qssisok/catrtc-android-sdk/blob/v1.9.4/src/main/cpp/CMakeLists.txt)，AAR 的 assets 包含两个第三方许可。
 
 运行 `sh src/test/cpp/run.sh` 可以复现受控音频测试，包括多次反射、32 → 290 → 58 ms 路径切换、近讲起音和持续双讲。它使用合成信号测量回声衰减、信号相关性和语音增益。实机扬声器、系统音效和非线性失真需要在目标设备另行复核。
 
@@ -585,7 +616,7 @@ class MusicControls(private val rtc: CatRtcEngineImpl) {
 3. 音乐档使用自动回声策略且双声道可用时，独立原生滤波器先处理麦克风，再混入左右伴奏。回声参考取自 WebRTC 实际播放 PCM 和已写入本地播放器的 PCM。不会在混合后的总线上重复做回声消除，混入音乐期间也不会对整个音乐总线降噪。单声道路径继续使用 WebRTC 消除回声，随后处理人声并混入伴奏。外放保护优先于关闭回声消除的偏好。
 4. `captureLevel` 测量原始录音。双声道下 `audioLevel` 测量回声处理、变声和混响后的人声，不包含伴奏。独立原生路径的 `echoProcessedFrames` 是本周期通过滤波器的采样帧数，仅供本机诊断。麦克风单独静音时仍可处理被清零的采集帧。不能从框架音轨自身的回声开关推断整条链路的状态。
 5. WebRTC 的 Opus 立体声解码开关是进程级设置。此版在每次创建房间（含断网后重建、切换备用地址）前通过 `initializeFieldTrials` 启用 `WebRTC-Audio-OpusDecodeStereoByDefault`，保留所依赖 LiveKit 的默认选项。该入口已被 WebRTC 标记弃用。宿主若自行配置同一 WebRTC 库，或升级 LiveKit，请复测首进房、退房重进与断网重连后解码和实际播放的左右分离。
-6. 原生滤波器使用 [SpeexDSP 1.2.1](https://www.speex.org/downloads/) 的多通道回声消除模块。[许可](https://github.com/qssisok/catrtc-android-sdk/blob/v1.9.3/src/main/cpp/speexdsp/COPYING)随源码及 AAR 内的 `assets/catrtc-speexdsp-LICENSE.txt` 分发。支持 arm64-v8a、armeabi-v7a。开发机运行 `sh src/test/cpp/run.sh` 可检查合成延迟回声与双讲人声，仍需在目标设备上实测外放。
+6. 原生滤波器使用 [SpeexDSP 1.2.1](https://www.speex.org/downloads/) 的多通道回声消除模块。[许可](https://github.com/qssisok/catrtc-android-sdk/blob/v1.9.4/src/main/cpp/speexdsp/COPYING)随源码及 AAR 内的 `assets/catrtc-speexdsp-LICENSE.txt` 分发。支持 arm64-v8a、armeabi-v7a。开发机运行 `sh src/test/cpp/run.sh` 可检查合成延迟回声与双讲人声，仍需在目标设备上实测外放。
 
 **1.1.0 接入与升级**
 
@@ -624,11 +655,11 @@ class MusicControls(private val rtc: CatRtcEngineImpl) {
 
 ## 06 · Windows 接入
 
-**Keke.CatRTC.Net 1.9.3 · .NET 8 · Windows x64**
+**Keke.CatRTC.Net 1.9.4 · .NET 8 · Windows x64**
 
 在 Windows 桌面应用中加入 CatRTC 语聊房，收听远端音轨，获得麦位授权后发布麦克风音频。与 Android、iOS 同房时，各端使用同一 AppID、同一业务房间 ID、同一服务商和一致的房间加密配置，每个终端使用独立的 UID 和短期 Token。
 
-[版本记录](https://github.com/qssisok/catrtc-windows-sdk/blob/v1.9.3/CHANGELOG.md)
+[版本记录](https://github.com/qssisok/catrtc-windows-sdk/blob/v1.9.4/CHANGELOG.md)
 
 **安装**
 
@@ -637,7 +668,7 @@ class MusicControls(private val rtc: CatRtcEngineImpl) {
 ~~~powershell
 if (!(Test-Path .\nuget.config)) { dotnet new nugetconfig }
 dotnet nuget add source https://qssisok.github.io/catrtc-ios-sdk/nuget/index.json --name CatRTC --configfile .\nuget.config
-dotnet add package Keke.CatRTC.Net --version 1.9.3
+dotnet add package Keke.CatRTC.Net --version 1.9.4
 ~~~
 
 NuGet 会还原 Livekit.Rtc.Dotnet 0.1.8 和 NAudio、NAudio.Wasapi、NAudio.Asio 2.2.1。部署时保留 `dotnet publish -c Release -r win-x64` 的完整输出，包括 `livekit_ffi.dll`、`catrtc_livekit_ffi.dll` 和 `catrtc_rnnoise.dll`。也可从 [GitHub Releases](https://github.com/qssisok/catrtc-windows-sdk/releases) 下载对应版本的 nupkg，按 SHA256SUMS 校验后加入本地 NuGet 源。
@@ -646,40 +677,47 @@ NuGet 会还原 Livekit.Rtc.Dotnet 0.1.8 和 NAudio、NAudio.Wasapi、NAudio.Asi
 
 在开发者平台创建应用。AppID 为 8 至 32 位 ASCII 字母或数字，测试和生产请分别创建。业务服务校验登录、房间准入和当前麦位后，使用 AppSecret 签发短期业务 Token。AppSecret 及管理凭证只能保存在服务端。
 
-以下 .NET 控制台示例的参数依次为网关 HTTPS 根地址、AppID、当前用户 UID 和业务房间 ID。联调时从进程环境变量 `CATRTC_ROOM_TICKET` 读取短期业务 Token 原文，去掉 Bearer 前缀。正式接入请将 `tokenProvider` 替换为用登录会话向业务服务获取当前有效 Token 的异步函数。单个固定 Token 只适合短时间联调，无法在到期后继续使用。
+以下 .NET 控制台示例的两个命令行参数依次为网关 HTTPS 根地址和 AppID。联调时从进程环境变量 `CATRTC_ROOM_TICKET` 读取短期业务 Token 原文，不带 Bearer 前缀。正式接入请将 `GetTicketAsync` 替换为使用登录会话向业务服务取新票的异步函数。固定票只适用于短时联调，不要将票据写入命令行、日志或安装包。
+
+网关使用独立源，例如 `https://rtc.example.com`，不带路径、用户信息、查询或片段，不跟随重定向。仅在隔离联调时显式传入 `allowInsecureDevelopment: true` 允许 HTTP 与 WS。SDK 从票面读取 `UserId`、`BusinessRoomId` 和 `party_voice` 或 `1v1_voice` 场景。网关负责验签、校验用户范围与实际权限。
 
 ~~~csharp
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using Keke.CatRTC.Net;
 using Keke.CatRTC.Net.Protocol;
 
-if (args.Length != 4) throw new ArgumentException("需要网关地址、AppID、UID 和房间 ID");
-using var gateway = new CatGatewayClient(
-    new Uri(args[0]), appId: args[1], uid: args[2],
-    tokenProvider: (uid, roomId, ct) => Task.FromResult(
-        Environment.GetEnvironmentVariable("CATRTC_ROOM_TICKET")
-        ?? throw new InvalidOperationException("缺少房间业务票")))
-{
-    PreferredRegion = Environment.GetEnvironmentVariable("CATRTC_PREFERRED_REGION")
-};
-await using var rtc = new CatRtcEngine(gateway);
+if (args.Length != 2) throw new ArgumentException("需要网关根地址和 AppID");
+static Task<string> GetTicketAsync() => Task.FromResult(
+    Environment.GetEnvironmentVariable("CATRTC_ROOM_TICKET")
+    ?? throw new InvalidOperationException("缺少业务 Token"));
 
-async Task RenewAsync()
+using var gateway = CatGatewayClient.FromBusinessToken(
+    new Uri(args[0]), args[1], await GetTicketAsync());
+await using var rtc = new CatRtcEngine(gateway);
+var renewGate = new SemaphoreSlim(1, 1);
+
+async Task<bool> RenewAsync()
 {
+    await renewGate.WaitAsync();
     try
     {
-        if (!await rtc.RenewTokenAsync())
-            Console.Error.WriteLine("续期未生效，请核对当前会话和路由");
+        if (gateway.UpdateBusinessToken(await GetTicketAsync()) && await rtc.RenewTokenAsync())
+            return true;
+        Console.Error.WriteLine("续期未生效，请核对当前会话和路由");
+        return false;
     }
     catch (Exception e)
     {
         Console.Error.WriteLine($"续期失败 {e.GetType().Name}");
+        return false;
     }
+    finally { renewGate.Release(); }
 }
 rtc.OnTokenPrivilegeWillExpire += () => _ = RenewAsync();
-rtc.OnConnectionFatalError += (code, reason) =>
-    Console.Error.WriteLine($"RTC {code} {reason}");
+rtc.OnConnectionFatalError += (code, _) =>
+    Console.Error.WriteLine($"RTC {code}");
 rtc.OnTelemetryError += kind => Console.Error.WriteLine($"遥测异常 {kind}");
 rtc.OnMediaSample += s => Console.WriteLine(
     $"{s.Role} muted={s.Muted} mode={s.AudioMode} tx={s.TxKbps:F1} rx={s.RxKbps:F1} kbps " +
@@ -689,7 +727,7 @@ rtc.OnMediaSample += s => Console.WriteLine(
 // 沿用网关的音质档位。音乐和声卡档需要单声道上行时传 false。
 if (!rtc.SetMusicStereoEnabled(true))
     throw new InvalidOperationException("请在进房前选择声道");
-int result = await rtc.JoinRoomAsync(args[3]);
+int result = await rtc.JoinRoomAsync(gateway.BusinessRoomId!);
 if (result != CatErrorCode.Ok)
     throw new InvalidOperationException($"进房失败 {result}");
 
@@ -700,7 +738,7 @@ try
     {
         bool ok = command switch
         {
-            "seat" => await rtc.SetRoleTypeAsync(CatRole.Broadcaster),
+            "seat" => await RenewAsync() && await rtc.SetRoleTypeAsync(CatRole.Broadcaster),
             "open" => await rtc.SetMicrophoneMutedAsync(false),
             "mute" => await rtc.SetMicrophoneMutedAsync(true),
             "down" => await rtc.SetRoleTypeAsync(CatRole.Audience),
@@ -715,14 +753,15 @@ finally
 }
 ~~~
 
-- **进房**默认是听众，自动订阅、播放远端音频，不打开麦克风。若要先检查路由，改用 `await gateway.FetchJoinConfigAsync(roomId)`。将同一应用、账号的 CatRTC 配置交给 `await rtc.JoinRoomAudioAsync(config)`，其他服务商转交对应引擎。两种入房方式选一种即可。启用房间加密时须同时传入密钥与盐。请勿记录完整配置或 Token。
+- **进房**默认是听众，自动订阅、播放远端音频，不打开麦克风。若要先检查路由，改用 `await gateway.FetchJoinConfigAsync(gateway.BusinessRoomId!)`。将同一应用、账号的 CatRTC 配置交给 `await rtc.JoinRoomAudioAsync(config)`，其他服务商转交对应引擎。两种入房方式选一种即可。启用房间加密时须同时传入密钥与盐。请勿记录完整配置或 Token。
 - **上麦和开麦**分两步。先由业务服务授予麦位及麦克风发布权限，再调用 `seat` 对应的方法切换本地角色。仅当 `open` 返回 `true` 时才将界面更新为开麦。未获发布权限可能收到 `-5`。
 - **闭麦和下麦**都停止采集并保持收听。闭麦保留麦位，可再次开麦。下麦取消发布并切回听众，宿主还需调用自己的业务接口释放麦位。服务端撤销发布权限后，需要重新获权、上麦、开麦。
 - **仅关闭远端播放**可调用 `SetMuteAllRemoteAudioStreams(true)`，恢复时传 `false`。远端仍可被订阅和解码。
-- **长会话**在进房前订阅 `OnTokenPrivilegeWillExpire`。收到提醒后调用 `await rtc.RenewTokenAsync()`，SDK 会重新向取票函数请求业务 Token，换发媒体凭证并更新遥测和到期提醒。旧接口 `rtc.RefreshAuthInfo(newToken)` 仅接收同会话的媒体凭证。媒体重连由 LiveKit 管理。房间或密钥变化时应退房后重新进房。
+- **长会话**在进房前订阅 `OnTokenPrivilegeWillExpire`。收到提醒、麦位权限变化或业务票即将到期时，从业务服务取新票，先调用 `gateway.UpdateBusinessToken(newTicket)`，成功后再调用 `await rtc.RenewTokenAsync()` 换取媒体凭证。换票只接受同应用、用户、房间和场景，票面校验失败返回 false 并保留旧票。业务票的到期时间须由宿主独立跟踪。请串行处理取票请求，避免较早的响应覆盖新票。旧接口 `rtc.RefreshAuthInfo(newToken)` 仅接收同会话的媒体凭证。媒体重连由 LiveKit 管理。房间或密钥变化时应退房后重新进房。
+- **已有接入**可以继续使用 `new CatGatewayClient(baseUri, appId, uid, tokenProvider)`，支持已有反向代理前缀。该模式下 `BusinessRoomId` 为空，`UpdateBusinessToken` 返回 false，续期由原回调提供新票。
 - 事件可能在工作线程触发。更新界面时切回 UI 线程，避免阻塞回调。切房前等待 `LeaveChannelAsync()` 完成，最终释放引擎后再释放网关。
 
-**1.9.3 · 主播声卡和 3A**
+**1.9.4 · 主播声卡和 3A**
 
 从 1.8.0 升级时先升级网关和水晶球，再更新 SDK 并重新编译宿主。沿用原有进房及麦位接口。
 
@@ -891,9 +930,9 @@ Windows x64 自动测试用延迟和反射路径模拟外放回声，分别测�
 
 **从源码构建**
 
-在仓库根目录使用 Python 3.12 运行 `python NativeAudio/prepare.py artifacts/native Keke.CatRTC.Net.1.9.3.nupkg`，从已下载的版本包恢复原生库并校验 SHA-256。省略最后一个参数时使用已认证的 GitHub CLI 下载锁定的构建产物，过期后改从对应 Release 恢复。再执行 `dotnet pack CatRTC.Net.csproj -c Release -o artifacts`。
+在仓库根目录使用 Python 3.12 运行 `python NativeAudio/prepare.py artifacts/native Keke.CatRTC.Net.1.9.4.nupkg`，从已下载的版本包恢复原生库并校验 SHA-256。省略最后一个参数时使用已认证的 GitHub CLI 下载锁定的构建产物，过期后改从对应 Release 恢复。再执行 `dotnet pack CatRTC.Net.csproj -c Release -o artifacts`。
 
-[原生构建流程](https://github.com/qssisok/catrtc-windows-sdk/blob/v1.9.3/.github/workflows/native-audio.yml) 固定了上游 LiveKit 提交、Rust 工具链、WebRTC 压缩包和 [Xiph RNNoise v0.1](https://github.com/xiph/rnnoise/tree/v0.1) 源码校验值。模型编译在独立的本地库内，无需运行时下载。`NativeAudio/` 包含修改源码、构建和校验脚本。NuGet 的 `build-spec/` 和 `licenses/` 包含对应代码、构建信息和第三方许可。`osx-arm64` 运行库仅供相同 .NET 媒体核心联调，Windows 端点仍须在 Windows 上验证。
+[原生构建流程](https://github.com/qssisok/catrtc-windows-sdk/blob/v1.9.4/.github/workflows/native-audio.yml) 固定了上游 LiveKit 提交、Rust 工具链、WebRTC 压缩包和 [Xiph RNNoise v0.1](https://github.com/xiph/rnnoise/tree/v0.1) 源码校验值。模型编译在独立的本地库内，无需运行时下载。`NativeAudio/` 包含修改源码、构建和校验脚本。NuGet 的 `build-spec/` 和 `licenses/` 包含对应代码、构建信息和第三方许可。`osx-arm64` 运行库仅供相同 .NET 媒体核心联调，Windows 端点仍须在 Windows 上验证。
 
 ## 07 · iOS 事件与错误处理
 
@@ -917,7 +956,7 @@ Windows x64 自动测试用延迟和反射路径模拟外放回声，分别测�
 
 ## 08 · 水晶球与验收
 
-**1.9.3 · 三端连接核对与外放**
+**1.9.4 · 三端连接核对与外放**
 
 确认网关已启用 LiveKit 签名回调。iOS 继续使用媒体音和原有音频档位，SDK 自动对齐播放参考与采集块。验证外放时请用另一端检测回采，并在双方同时讲话时检查近端声音是否保留。仅看 AEC 开关无法判断效果。
 
@@ -1033,7 +1072,7 @@ Windows 在有真实输出设备时核对 WASAPI_SHARED_MULTIMEDIA、输出端�
 3. 在「账单与套餐」选择同一 UTC 账期。用服务端记录的进离房区间汇总连接时长，用水晶球成功收到的采样复算采样时长和速率估算值。两个时长可能不同，切勿按采样缺口补造账单。
 4. 同一应用、房间、UID 的并行媒体连接取时间并集。核对账单版本、免费时长、单价和 CSV 合计。遇到待核对记录时，检查媒体节点的签名回调与重试情况。
 
-**1.9.3 整房切换验收**　仅适用于已接入双引擎的非租户房间。AppID 应用仍走各自的 CatRTC 路由。运营人员提交路由后，业务应用按最新版本复查目标，停止旧引擎，向业务服务申请对应凭证，确认入会后按当前麦位授权和用户静音选择恢复。切换期间退房要取消待处理的请求。单端失败时检查版本和取票结果，避免各端自行改回不同引擎。
+**1.9.4 整房切换验收**　仅适用于已接入双引擎的非租户房间。AppID 应用仍走各自的 CatRTC 路由。运营人员提交路由后，业务应用按最新版本复查目标，停止旧引擎，向业务服务申请对应凭证，确认入会后按当前麦位授权和用户静音选择恢复。切换期间退房要取消待处理的请求。单端失败时检查版本和取票结果，避免各端自行改回不同引擎。
 
 水晶球将路由提交、客户端开始切换和目标引擎入会分开记录。入会回执耗时包含通知、取票和上报。用两端分别说话、对端解码和实际播放确认双向有声，另测中断时长。分别验证听众、闭麦和开麦状态，再切回原引擎。内网仅验证了 iOS 听众往返和回切后的下行采样，未完成 Android 业务宿主双向热切验收。
 
@@ -1046,6 +1085,8 @@ Windows 在有真实输出设备时核对 WASAPI_SHARED_MULTIMEDIA、输出端�
 **1.8.0 验证范围**　隔离环境覆盖两个应用复用相同房号和用户标识、本机双节点故障切换、300 个媒体连接和 2,000 个控制面逻辑用户。Windows 云测使用注入音频，移动端联合测试使用 iPhone 真机、Android 模拟器和运行在 macOS 的 Windows 同源 .NET 媒体核心。公网、真实跨地域、Android 实体设备、Windows 实体声卡及正式收费未验收。测试容量不作为生产承诺。
 
 ## 09 · 版本与支持
+
+**三端 1.9.4**　网关根地址、AppID 和业务 Token 即可创建房间客户端。支持同房同用户更新业务票，保留取票回调模式。仍由业务后端决定麦位、网关审核权限，应用模式与旧的非租户整房切换分开。
 
 **三端 1.9.3**　统一三端依赖版本与取票版本标识。常规通话兼容 1.9.1 网关，音频处理和公开接口沿用 1.9.2。新版网关与水晶球增加非租户房间的整房路由切换和进度核对。SDK 不含声网引擎，宿主需要分别接入两家服务，单独升级依赖不会自动切换。
 
@@ -1168,19 +1209,19 @@ func startHeadphoneMonitor(_ rtc: CatRTCEngineManager) -> Bool {
 
 **原生依赖与复现**
 
-iOS 设备切片基于 [LiveKit WebRTC 150.7871.10](https://github.com/livekit/webrtc-xcframework/releases/tag/150.7871.10)。[构建脚本](https://github.com/qssisok/catrtc-ios-sdk/tree/1.9.3/Native) 固定上游源码、补丁及预编译归档校验值。在安装了 Xcode、Python 3.11+ 和构建依赖的 Mac 上，可在 SDK 根目录运行 `python3 Native/build_apple.py /tmp/catrtc-apple-build`。请使用独立的新目录。构建后核对接口、设备切片及真机采集。已发布文件使用发行页所列 SHA-256 校验。
+iOS 设备切片基于 [LiveKit WebRTC 150.7871.10](https://github.com/livekit/webrtc-xcframework/releases/tag/150.7871.10)。[构建脚本](https://github.com/qssisok/catrtc-ios-sdk/tree/1.9.4/Native) 固定上游源码、补丁及预编译归档校验值。在安装了 Xcode、Python 3.11+ 和构建依赖的 Mac 上，可在 SDK 根目录运行 `python3 Native/build_apple.py /tmp/catrtc-apple-build`。请使用独立的新目录。构建后核对接口、设备切片及真机采集。已发布文件使用发行页所列 SHA-256 校验。
 
 
 **iOS 人声处理与许可**
 
-音乐档保留左右声道。iOS 设备上，人声处理在 WebRTC 处理后用播放参考拟合直达和反射路径。随后在 48 kHz、10 ms 采集块中逐声道运行 [RNNoise v0.1](https://github.com/xiph/rnnoise/tree/v0.1)，保留一帧延迟来对齐干湿声。音频格式不匹配时保留已有处理。伴奏独立混入，无需送入降噪模型。分发时保留 SDK 中的 [许可与第三方声明](https://github.com/qssisok/catrtc-ios-sdk/blob/1.9.3/LICENSE)。
+音乐档保留左右声道。iOS 设备上，人声处理在 WebRTC 处理后用播放参考拟合直达和反射路径。随后在 48 kHz、10 ms 采集块中逐声道运行 [RNNoise v0.1](https://github.com/xiph/rnnoise/tree/v0.1)，保留一帧延迟来对齐干湿声。音频格式不匹配时保留已有处理。伴奏独立混入，无需送入降噪模型。分发时保留 SDK 中的 [许可与第三方声明](https://github.com/qssisok/catrtc-ios-sdk/blob/1.9.4/LICENSE)。
 
 ## 11 · 第一次接入
 
 1. 为每个产品的测试环境和生产环境分别创建应用。同一产品、同一环境的 iOS、Android、Windows 端使用相同的 AppID。不同 AppID 的同名房间和同名账号彼此隔离。
 2. 业务服务端验证当前登录账号、房间准入、订阅权限与麦位归属。由服务端选择应用及签名密钥，从账号会话取 UID，并根据已确认的业务权限决定是否允许发声。
-3. 业务服务端为每次入房签发短期 Token。客户端只接收 AppID、房间号、UID、业务 Token 及到期时间等必要字段。通过 HTTPS 返回给已认证用户，响应设置 `Cache-Control: no-store`。
-4. 客户端将 AppID、网关地址、UID 和取票逻辑交给 CatRTC 客户端 SDK。SDK 使用业务 Token 换取媒体票，连接媒体房并上报质量。续期、重连、切换房间或麦位变化时，重新确认权限并取新票。主动撤销实时麦权时，由业务服务端同时调用房管接口。
+3. 业务服务端为每次入房签发短期 Token。客户端仅需 AppID、网关根地址和业务 Token。通过 HTTPS 返回给已认证用户，响应设置 `Cache-Control: no-store`。
+4. 客户端将三项配置传入 CatRTC SDK。SDK 使用业务 Token 换取媒体票，连接媒体房并上报质量。续期、重连、切换房间或麦位变化时，重新确认权限并取新票。主动撤销实时麦权时，由业务服务端同时调用房管接口。
 5. 通过 `GET /v1/apps/{app}/rooms` 查看有效发布权限，在水晶球中核对双方的发布、订阅和远端解码情况。只验证入房成功无法判断双向音频是否可用。
 
 | 凭证 | 用途 | 存放位置 |

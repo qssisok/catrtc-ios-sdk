@@ -110,7 +110,7 @@ private final class TelemetryBatchStub: URLProtocol {
     }
 }
 
-private extension Data {
+extension Data {
     init(reading stream: InputStream) throws {
         self.init()
         var buf = [UInt8](repeating: 0, count: 4096)

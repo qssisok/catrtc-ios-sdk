@@ -1,5 +1,10 @@
 # CatRTCKit 版本记录
 
+## 1.9.4
+
+- 新增 `CatGatewayClient.fromBusinessToken`。传入网关根地址、AppID 和服务端签发的业务 Token，客户端从票据读取 `userID` 与 `businessRoomID`，进房和续期沿用票据场景。网关负责验签与授权。
+- 用 `updateBusinessToken` 更新同一应用、用户、房间和场景的业务票。更新成功后调用 `renewToken()` 换取新的媒体票。原有 UID 和取票回调接口继续可用。
+
 ## 1.9.3
 
 - CocoaPods、SwiftPM 和网关请求中的 SDK 版本统一为 1.9.3。音频处理与公开接口沿用 1.9.2，常规语音通话兼容 1.9.1 网关。
