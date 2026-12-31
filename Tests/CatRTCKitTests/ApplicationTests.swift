@@ -46,7 +46,7 @@ private final class ApplicationExchange: URLProtocol {
                     body = try? Data(reading: stream)
                 }
                 let payload = try? JSONDecoder().decode(CatGatewayTokenRequest.self, from: body ?? Data())
-                XCTAssertEqual(payload?.sdkVersion, "1.9.7")
+                XCTAssertEqual(payload?.sdkVersion, "1.9.8")
                 XCTAssertEqual(payload?.scene, "1v1_voice")
                 XCTAssertEqual(payload?.roomId, "r")
             }

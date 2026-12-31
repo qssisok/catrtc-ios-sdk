@@ -1,5 +1,10 @@
 # CatRTCKit 版本记录
 
+## 1.9.8
+
+- iOS 同步版本与遥测标识。沿用 1.9.7 的音频策略和 CatRTCBindingLiveKit 2.21.0.5，CocoaPods 与 SwiftPM 继续使用相同的已校验二进制。无需更改业务代码。
+- 本次外放回声修复在 Android 端。请同时升级安卓应用，复测远端单讲、双方同时说话和采集恢复。模拟器合成信号已验证，真机听感待复核。
+
 ## 1.9.7
 
 - 修复 Xcode 26 构建 iOS 工程时无法导入 ScreenCaptureKit 的问题。SwiftPM 与 CocoaPods 同步切换到重新构建的 LiveKit 绑定，iOS 使用 ReplayKit 路径。
