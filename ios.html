@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="CatRTC 1.9.4 · iOS 快速接入。实时语音 SDK 的安装、服务端签票、接口与通话质量排查。">
+<title>iOS 快速接入 · CatRTC 开发者文档</title>
+<link rel="canonical" href="https://qssisok.github.io/catrtc-ios-sdk/ios.html">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/docs.css">
+<script src="assets/index.js" defer></script><script src="assets/docs.js" defer></script>
+</head><body id="top">
+<a class="skip" href="#main">跳到正文</a>
+<header><div class="bar"><button id="menu" type="button" aria-label="文档目录" aria-expanded="false" aria-controls="side"><svg class="i menu" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+<a class="brand" href="index.html"><img width="34" height="34" alt="" src="assets/favicon.svg">CatRTC <span>开发者文档</span></a>
+<nav aria-label="主导航"><a href="index.html" class="active">接入指南</a><a href="token.html">服务端 API</a><a href="quality.html">质量与排障</a><a href="releases.html">版本记录</a></nav>
+<button id="open" type="button" aria-label="搜索文档"><svg class="i search" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/></svg><span>搜索文档</span><kbd>⌘ K</kbd></button>
+<button id="theme" type="button" aria-label="切换主题"><svg class="i moon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 13.5A9 9 0 0 1 10.5 3 9.1 9.1 0 1 0 21 13.5Z"/></svg><svg class="i sun" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></svg></button></div></header>
+<div class="layout"><aside id="side"><nav aria-label="文档目录"><section><h3><svg class="i book" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6q-4-3-10-1v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14"/></svg>快速入门</h3><a href="index.html">接入概览</a></section><section><h3><svg class="i code" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>客户端 SDK</h3><a href="ios.html" aria-current="page">iOS 快速接入</a><a href="android.html">Android 快速接入</a><a href="windows.html">Windows 快速接入</a></section><section><h3><svg class="i terminal" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></svg>服务端 API</h3><a href="start.html">接入流程与凭证</a><a href="token.html">业务 Token</a><a href="samples.html">签票示例</a><a href="api.html">应用与房间管理</a><a href="webhook.html">Webhook 回调</a><a href="account.html">企业账号与项目</a></section><section><h3><svg class="i signal" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg>质量与排障</h3><a href="prepare.html">音频与网络准备</a><a href="quality.html">水晶球与通话验收</a><a href="usage.html">用量与质量查询</a><a href="billing.html">账单与工单</a><a href="errors.html">常见错误</a></section><section><h3><svg class="i clock" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 6v7l4 2"/></svg>更新与资源</h3><a href="releases.html">版本记录</a></section></nav></aside>
+<button id="shade" aria-label="收起目录" hidden></button>
+<main id="main">
+<div class="crumb"><a href="index.html">文档中心</a><span>›</span>客户端 SDK</div>
+<div class="title"><h1>iOS 快速接入</h1><span>v1.9.4</span></div>
+<details class="local"><summary>本页目录</summary><a href="#install">1. 安装 SDK 与配置权限</a><a href="#auth">2. 接入业务鉴权</a><a href="#join">3. 进房收听</a><a href="#mic">4. 上下麦与开闭麦</a><a href="#leave">5. 退出房间</a><a href="#verify">6. 验证双向通话</a><a href="#more">进阶参考</a></details><article><p class="lead">iOS 15+ · Swift　用两个账号加入同一语聊房，先收听，再上麦通话。</p>
+        <div class="notice"><svg class="i note" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg><span>仅需 AppID、HTTPS 网关根地址和业务 Token。使用可信的网关地址，无需私有路径。文档站仅提供静态页面。</span></div>
+<h2 id="install"><a href="#install">1. 安装 SDK 与配置权限</a></h2><p>使用支持 Swift 6.2 的 Xcode。在 Add Package Dependencies 中粘贴下方地址，选择 <code>Exact Version 1.9.4</code>，将 <code>CatRTCKit</code> 添加到应用目标。</p>
+<div class="snippet"><div><span>SwiftPM</span><button type="button" class="copy"><svg class="i sheets" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H5a2 2 0 0 0-2 2v10h2"/></svg><span>复制</span></button></div>
+<pre tabindex="0"><code>https:<span class="comment">//github.com/qssisok/catrtc-ios-sdk.git</span></code></pre></div>
+<p>在 <code>Info.plist</code> 添加 <code>NSMicrophoneUsageDescription</code>，填写“上麦后向房间成员发送声音”。示例在用户点开麦时申请录音权限。</p><p>在局域网连接测试网关时，按需在 Info.plist 中添加 <code>NSLocalNetworkUsageDescription</code>，说明访问本地网络的用途。</p><details class="fold" id="pods"><summary>可选安装方式 · CocoaPods</summary><p><strong>升级提示</strong>　新网关支持有序批量补报。旧网关仍可逐条接收，新声卡字段的诊断需要同步更新水晶球。</p>
+<p>CatRTCKit 通过自己的 Specs 仓库发版，无需写入 CocoaPods 官方 Trunk。已有项目可保留 Podfile.lock，升级时按需更新指定依赖。新项目可优先选 SwiftPM。</p>
+<p>使用 CocoaPods 1.16.2 和支持 Swift 6.2 工具链的 Xcode。将下列仓库加在 Podfile 顶部。保留项目原有的公共源及其他依赖，把目标名换成自己的工程名。</p>
+<div class="snippet"><div><span>ruby</span><button type="button" class="copy"><svg class="i sheets" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H5a2 2 0 0 0-2 2v10h2"/></svg><span>复制</span></button></div>
+<pre tabindex="0"><code><span class="keyword">source</span> <span class="string">&#x27;https://github.com/qssisok/catrtc-ios-sdk.git&#x27;</span>
+<span class="keyword">source</span> <span class="string">&#x27;https://cdn.cocoapods.org/&#x27;</span>
+<span class="keyword">platform</span> :ios, <span class="string">&#x27;15.0&#x27;</span>
+
+<span class="keyword">target</span> <span class="string">&#x27;YourApp&#x27;</span> do
+  use_frameworks!
+  <span class="keyword">pod</span> <span class="string">&#x27;CatRTCKit&#x27;</span>, <span class="string">&#x27;1.9.4&#x27;</span>
+end</code></pre></div>
+<p>运行 <code>pod install --repo-update</code>，在 Xcode 打开生成的 xcworkspace。升级旧项目时执行 <code>pod update CatRTCKit CatRTCBindingLiveKit CatRTCBindingLiveKitWebRTC --repo-update</code>，并提交新的锁文件。安装会下载上游 LiveKit 2.21.0、RustLiveKitFFI 0.13.4 和 CatRTC 的 WebRTC 发行包。请移除重复的同名框架或其他来源的 WebRTC，避免链接到固定单声道的旧实现。</p></details>
+<h2 id="auth"><a href="#auth">2. 接入业务鉴权</a></h2><p>使用平台提供的网关根地址，如 <code>https://rtc.example.com</code>。AppID 用字符串。业务后端根据登录账号、房间和权限签发短期 <code>catrtc-join</code> 业务 Token，传入原文。SDK 自动读取 UID、房间和场景，由网关验签。</p>
+        <div class="snippet"><div><span>Swift</span><button type="button" class="copy"><svg class="i sheets" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H5a2 2 0 0 0-2 2v10h2"/></svg><span>复制</span></button></div>
+<pre tabindex="0"><code><span class="keyword">let</span> gateway = <span class="keyword">try</span> CatGatewayClient.fromBusinessToken(
+    baseURL: gatewayURL, appID: appID, businessToken: businessToken)</code></pre></div>
+        <p>以上是 SDK 初始化方式。下方完整示例已包含这一步，可直接使用，无需重复创建网关。换房或切换账号时先退房。旧邀请入口不能通过删除路径改成 AppID 入口。</p>
+        <p>将 <strong>VoiceRoom.swift</strong> 加入应用工程。这个示例封装了进房、麦克风控制、到期续票和退房。每次通话创建一个实例。</p>
+        <div class="snippet"><div><span>VoiceRoom.swift</span><button class="download" type="button" data-file="VoiceRoom.swift" hidden>下载文件</button><button type="button" class="copy"><svg class="i sheets" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H5a2 2 0 0 0-2 2v10h2"/></svg><span>复制全文</span></button></div>
+<details id="example"><summary>查看完整代码</summary><pre tabindex="0"><code><span class="keyword">import</span> Foundation
+<span class="keyword">import</span> AVFoundation
+<span class="keyword">import</span> CatRTCKit
+
+<span class="comment">// 页面强持有一个实例，离房完成后释放。下一次进房创建新实例。</span>
+@MainActor
+final <span class="keyword">class</span> VoiceRoom: CatRTCEventDelegate {
+    enum SeatError: Error { case notConfirmed, roleRejected }
+    <span class="keyword">private</span> <span class="keyword">let</span> engine: CatRTCEngineManager
+    <span class="keyword">private</span> <span class="keyword">let</span> gateway: CatGatewayClient
+    <span class="keyword">private</span> <span class="keyword">let</span> fetchTicket: @MainActor () <span class="keyword">async</span> throws -&gt; String
+    <span class="keyword">private</span> <span class="keyword">let</span> roomID: String, uid: String
+    <span class="keyword">private</span> <span class="keyword">let</span> heartbeat: @MainActor () <span class="keyword">async</span> throws -&gt; Void
+    <span class="keyword">private</span> <span class="keyword">let</span> isOnSeat: @MainActor () <span class="keyword">async</span> throws -&gt; Bool
+    <span class="keyword">private</span> <span class="keyword">let</span> session = UUID()
+    <span class="keyword">private</span> <span class="keyword">var</span> joining: ((Int) -&gt; Void)?
+    <span class="keyword">private</span> <span class="keyword">var</span> leaving: [() -&gt; Void] = []
+    <span class="keyword">private</span> <span class="keyword">var</span> closed = <span class="keyword">false</span>, seated = <span class="keyword">false</span>, taking = <span class="keyword">false</span>
+    <span class="keyword">private</span> <span class="keyword">var</span> intent = UUID(), revision = UUID()
+    <span class="keyword">private</span> <span class="keyword">var</span> monitor: Task&lt;Void, Never&gt;?
+    <span class="keyword">private</span> <span class="keyword">var</span> ping: Task&lt;Void, Error&gt;?
+    <span class="keyword">private</span> <span class="keyword">var</span> snapshot: Task&lt;Bool, Error&gt;?
+    <span class="keyword">private</span> <span class="keyword">var</span> lastExpiry: TimeInterval = -.infinity
+    <span class="keyword">private</span> <span class="keyword">var</span> renewal: (revision: UUID, task: Task&lt;Void, Error&gt;)?
+    <span class="keyword">private</span>(set) <span class="keyword">var</span> joined = <span class="keyword">false</span>
+    <span class="keyword">var</span> onError: ((String) -&gt; Void)?
+    <span class="keyword">var</span> canUnmute: Bool { joined &amp;&amp; seated &amp;&amp; engine.canPublishRoomAudio }
+
+    init(gatewayURL: URL, appID: String, businessToken: String,
+         ticket: @escaping @MainActor () <span class="keyword">async</span> throws -&gt; String,
+         heartbeat: @escaping @MainActor () <span class="keyword">async</span> throws -&gt; Void,
+         isOnSeat: @escaping @MainActor () <span class="keyword">async</span> throws -&gt; Bool) throws {
+        <span class="keyword">let</span> gateway = <span class="keyword">try</span> CatGatewayClient.fromBusinessToken(
+            baseURL: gatewayURL, appID: appID, businessToken: businessToken
+        )
+        <span class="keyword">guard</span> <span class="keyword">let</span> uid = gateway.userID, <span class="keyword">let</span> roomID = gateway.businessRoomID <span class="keyword">else</span> {
+            <span class="keyword">throw</span> URLError(.userAuthenticationRequired)
+        }
+        self.gateway = gateway
+        self.fetchTicket = ticket
+        self.uid = uid
+        self.roomID = roomID
+        self.heartbeat = heartbeat
+        self.isOnSeat = isOnSeat
+        engine = CatRTCEngineManager(gatewayClient: gateway)
+        engine.delegate = self
+        engine.onRoomRouteChanged = { [weak self] _ in
+            self?.leave { self?.onError?(<span class="string">&quot;通话路由已变更，请按新路由重新进房&quot;</span>) }
+        }
+    }
+
+    <span class="comment">// 仅回调 0 表示连接成功。初始角色是听众，麦克风关闭。</span>
+    <span class="keyword">func</span> join(completion: @escaping (Int) -&gt; Void) {
+        <span class="keyword">guard</span> !closed, !joined, joining == nil <span class="keyword">else</span> { completion(-1); <span class="keyword">return</span> }
+        joining = completion
+        engine.joinRoom(roomID: roomID) { [weak self] code in
+            <span class="keyword">guard</span> <span class="keyword">let</span> self, <span class="keyword">let</span> finish = self.joining <span class="keyword">else</span> { <span class="keyword">return</span> }
+            self.joining = nil
+            <span class="keyword">guard</span> code == 0 <span class="keyword">else</span> { self.leave { finish(code) }; <span class="keyword">return</span> }
+            self.engine.beginRoomAudioPublishing(roomId: self.roomID, uid: self.uid,
+                                                  sessionId: self.session, isOnMic: <span class="keyword">false</span>)
+            self.joined = <span class="keyword">true</span>
+            self.startMonitoring()
+            finish(0)
+        }
+    }
+
+    <span class="comment">// 同一麦位状态下复用在途请求。麦权变化后等待上一次请求结束再换票。</span>
+    <span class="keyword">func</span> renew() <span class="keyword">async</span> throws {
+        <span class="keyword">guard</span> joined <span class="keyword">else</span> { <span class="keyword">throw</span> CancellationError() }
+        <span class="keyword">if</span> <span class="keyword">let</span> renewal, renewal.revision == revision { <span class="keyword">return</span> <span class="keyword">try</span> <span class="keyword">await</span> renewal.task.value }
+        <span class="keyword">let</span> previous = renewal?.task, version = revision
+        <span class="keyword">let</span> next = Task { @MainActor [weak self, engine, gateway, fetchTicket] in
+            _ = <span class="keyword">await</span> previous?.result
+            defer { <span class="keyword">if</span> self?.renewal?.revision == version { self?.renewal = nil } }
+            <span class="keyword">guard</span> self?.revision == version <span class="keyword">else</span> { <span class="keyword">throw</span> CancellationError() }
+            do {
+                <span class="keyword">let</span> token = <span class="keyword">try</span> <span class="keyword">await</span> fetchTicket()
+                <span class="keyword">guard</span> !Task.isCancelled, self?.revision == version, self?.joined == <span class="keyword">true</span> <span class="keyword">else</span> {
+                    <span class="keyword">throw</span> CancellationError()
+                }
+                <span class="keyword">guard</span> gateway.updateBusinessToken(token) <span class="keyword">else</span> { <span class="keyword">throw</span> URLError(.userAuthenticationRequired) }
+                <span class="keyword">try</span> <span class="keyword">await</span> engine.renewToken()
+            } <span class="keyword">catch</span> {
+                <span class="keyword">if</span> self?.revision == version { self?.dropSeat() }
+                <span class="keyword">throw</span> error
+            }
+            <span class="keyword">guard</span> self?.revision == version <span class="keyword">else</span> { <span class="keyword">throw</span> CancellationError() }
+        }
+        renewal = (version, next)
+        <span class="keyword">try</span> <span class="keyword">await</span> next.value
+    }
+
+    <span class="comment">// 业务服务确认上麦后调用。任何一步失败都不能开麦。</span>
+    <span class="keyword">func</span> takeSeat() <span class="keyword">async</span> throws {
+        <span class="keyword">guard</span> joined, !taking <span class="keyword">else</span> { <span class="keyword">throw</span> CancellationError() }
+        <span class="keyword">if</span> canUnmute { <span class="keyword">return</span> }
+        dropSeat()
+        <span class="keyword">let</span> version = revision
+        taking = <span class="keyword">true</span>
+        defer { <span class="keyword">if</span> version == revision { taking = <span class="keyword">false</span> } }
+        <span class="keyword">try</span> <span class="keyword">await</span> renew()
+        <span class="keyword">guard</span> version == revision <span class="keyword">else</span> { <span class="keyword">throw</span> CancellationError() }
+        <span class="keyword">try</span> <span class="keyword">await</span> sendHeartbeat().value
+        <span class="keyword">guard</span> version == revision <span class="keyword">else</span> { <span class="keyword">throw</span> CancellationError() }
+        <span class="keyword">let</span> confirmed = <span class="keyword">try</span> <span class="keyword">await</span> readSeat().value
+        <span class="keyword">guard</span> version == revision, !Task.isCancelled <span class="keyword">else</span> { <span class="keyword">throw</span> CancellationError() }
+        <span class="keyword">guard</span> confirmed, engine.canPublishRoomAudio <span class="keyword">else</span> { <span class="keyword">throw</span> SeatError.notConfirmed }
+        <span class="keyword">let</span> ok = <span class="keyword">await</span> withCheckedContinuation { continuation in
+            engine.setRoleType(.broadcaster) { continuation.resume(returning: $0) }
+        }
+        <span class="keyword">guard</span> version == revision <span class="keyword">else</span> { <span class="keyword">throw</span> CancellationError() }
+        <span class="keyword">guard</span> ok <span class="keyword">else</span> { <span class="keyword">throw</span> SeatError.roleRejected }
+        seated = <span class="keyword">true</span>
+    }
+
+    <span class="comment">// 心跳、快照和 60 秒超时巡检相互独立，业务请求超时也能及时停发。</span>
+    <span class="keyword">private</span> <span class="keyword">func</span> startMonitoring() {
+        monitor = Task { [weak self] in
+            <span class="keyword">var</span> tick = 0
+            while !Task.isCancelled, self?.joined == <span class="keyword">true</span> {
+                self?.checkLease()
+                <span class="keyword">if</span> tick % 15 == 0 { self?.sendHeartbeat() }
+                <span class="keyword">if</span> tick == 0, self?.taking == <span class="keyword">false</span>, self?.snapshot == nil { self?.readSeat() }
+                tick = (tick + 1) % 30
+                <span class="keyword">try</span>? <span class="keyword">await</span> Task.sleep(nanoseconds: 1_000_000_000)
+            }
+        }
+    }
+
+    @discardableResult
+    <span class="keyword">private</span> <span class="keyword">func</span> sendHeartbeat() -&gt; Task&lt;Void, Error&gt; {
+        <span class="keyword">if</span> <span class="keyword">let</span> ping { <span class="keyword">return</span> ping }
+        <span class="keyword">let</span> task = Task { [weak self, heartbeat] in
+            defer { self?.ping = nil }
+            <span class="keyword">guard</span> !Task.isCancelled, self?.joined == <span class="keyword">true</span> <span class="keyword">else</span> { <span class="keyword">throw</span> CancellationError() }
+            <span class="keyword">let</span> sent = ProcessInfo.processInfo.systemUptime
+            <span class="keyword">try</span> <span class="keyword">await</span> heartbeat()
+            <span class="keyword">guard</span> <span class="keyword">let</span> self, self.joined <span class="keyword">else</span> { <span class="keyword">throw</span> CancellationError() }
+            <span class="keyword">if</span> self.engine.confirmRoomHeartbeat(roomId: self.roomID, uid: self.uid,
+                                                 sessionId: self.session, requestedAt: sent) {
+                self.checkLease()
+                <span class="keyword">if</span> !self.taking { self.readSeat() }
+            }
+        }
+        ping = task
+        <span class="keyword">return</span> task
+    }
+
+    @discardableResult
+    <span class="keyword">private</span> <span class="keyword">func</span> readSeat() -&gt; Task&lt;Bool, Error&gt; {
+        snapshot?.cancel()
+        <span class="keyword">let</span> task = Task { [weak self, isOnSeat] in
+            defer { <span class="keyword">if</span> !Task.isCancelled { self?.snapshot = nil } }
+            <span class="keyword">guard</span> !Task.isCancelled, self?.joined == <span class="keyword">true</span> <span class="keyword">else</span> { <span class="keyword">throw</span> CancellationError() }
+            <span class="keyword">let</span> sent = ProcessInfo.processInfo.systemUptime
+            <span class="keyword">let</span> onSeat = <span class="keyword">try</span> <span class="keyword">await</span> isOnSeat()
+            <span class="keyword">guard</span> !Task.isCancelled, <span class="keyword">let</span> self, self.joined,
+                  self.engine.confirmRoomMicList(roomId: self.roomID, uid: self.uid,
+                      sessionId: self.session, isOnMic: onSeat, requestedAt: sent,
+                      isSnapshot: <span class="keyword">true</span>) <span class="keyword">else</span> { <span class="keyword">throw</span> CancellationError() }
+            <span class="keyword">if</span> !onSeat &amp;&amp; self.seated {
+                self.dropSeat()
+                self.onError?(<span class="string">&quot;麦位已撤销，已停止发布&quot;</span>)
+            }
+            <span class="keyword">return</span> onSeat
+        }
+        snapshot = task
+        <span class="keyword">return</span> task
+    }
+
+    <span class="keyword">private</span> <span class="keyword">func</span> checkLease() {
+        <span class="keyword">if</span> engine.checkAndExpireRoomPublishing(roomId: roomID, uid: uid, sessionId: session) &amp;&amp; seated {
+            dropSeat()
+            onError?(<span class="string">&quot;心跳或麦位确认超时，请恢复后重新上麦&quot;</span>)
+        }
+    }
+
+    <span class="comment">// 仅由用户点击开麦触发。发起发布请求后，仍需在接收端核实音频。</span>
+    <span class="keyword">func</span> unmute() <span class="keyword">async</span> {
+        <span class="keyword">guard</span> canUnmute <span class="keyword">else</span> { onError?(<span class="string">&quot;请先确认麦位与发布权限&quot;</span>); <span class="keyword">return</span> }
+        <span class="keyword">let</span> attempt = UUID()
+        intent = attempt
+        <span class="keyword">let</span> granted: Bool
+        <span class="keyword">if</span> #available(iOS 17, *) {
+            granted = <span class="keyword">await</span> AVAudioApplication.requestRecordPermission()
+        } <span class="keyword">else</span> {
+            granted = <span class="keyword">await</span> withCheckedContinuation { continuation in
+                AVAudioSession.sharedInstance().requestRecordPermission {
+                    continuation.resume(returning: $0)
+                }
+            }
+        }
+        <span class="keyword">guard</span> !Task.isCancelled, intent == attempt, canUnmute <span class="keyword">else</span> { <span class="keyword">return</span> }
+        <span class="keyword">guard</span> granted <span class="keyword">else</span> { onError?(<span class="string">&quot;请允许使用麦克风&quot;</span>); <span class="keyword">return</span> }
+        engine.setMuteLocalAudioStream(<span class="keyword">false</span>)
+    }
+
+    <span class="keyword">func</span> mute() {
+        intent = UUID()
+        <span class="keyword">if</span> joined { engine.setMuteLocalAudioStream(<span class="keyword">true</span>) }
+    }
+
+    <span class="keyword">func</span> dropSeat() {
+        mute()
+        revision = UUID()
+        snapshot?.cancel()
+        snapshot = nil
+        taking = <span class="keyword">false</span>
+        seated = <span class="keyword">false</span>
+        <span class="keyword">if</span> joined { engine.setRoleType(.audience) { _ in } }
+    }
+
+    <span class="keyword">func</span> leave(_ done: @escaping () -&gt; Void) {
+        <span class="keyword">if</span> closed &amp;&amp; leaving.isEmpty { done(); <span class="keyword">return</span> }
+        leaving.append(done)
+        <span class="keyword">guard</span> !closed <span class="keyword">else</span> { <span class="keyword">return</span> }
+        dropSeat()
+        monitor?.cancel()
+        ping?.cancel()
+        renewal?.task.cancel()
+        closed = <span class="keyword">true</span>
+        joined = <span class="keyword">false</span>
+        engine.delegate = nil
+        <span class="keyword">let</span> cancelled = joining
+        joining = nil
+        engine.leaveChannel {
+            <span class="keyword">let</span> callbacks = self.leaving
+            self.leaving.removeAll()
+            cancelled?(CatErrorCode.routeSuperseded)
+            callbacks.forEach { $0() }
+        }
+    }
+
+    nonisolated <span class="keyword">func</span> catRtcTokenPrivilegeWillExpire() {
+        Task { @MainActor [weak self] in
+            <span class="keyword">guard</span> <span class="keyword">let</span> self, self.joined, self.renewal == nil <span class="keyword">else</span> { <span class="keyword">return</span> }
+            <span class="keyword">let</span> now = ProcessInfo.processInfo.systemUptime
+            <span class="keyword">guard</span> now - self.lastExpiry &gt;= 10 <span class="keyword">else</span> {
+                self.dropSeat()
+                self.onError?(<span class="string">&quot;续期过于频繁，请检查新票的有效期&quot;</span>)
+                <span class="keyword">return</span>
+            }
+            self.lastExpiry = now
+            do { <span class="keyword">try</span> <span class="keyword">await</span> self.renew() }
+            <span class="keyword">catch</span> is CancellationError { <span class="keyword">return</span> }
+            <span class="keyword">catch</span> { <span class="keyword">if</span> self.joined { self.onError?(<span class="string">&quot;续期失败，请重新核对授权&quot;</span>) } }
+        }
+    }
+
+    nonisolated <span class="keyword">func</span> catRtcDidOccurFatalError(code: Int, message: String) {
+        Task { @MainActor [weak self] in
+            <span class="keyword">guard</span> <span class="keyword">let</span> self, self.joined <span class="keyword">else</span> { <span class="keyword">return</span> }
+            <span class="keyword">if</span> code == CatErrorCode.audioDeviceBusy || code == CatErrorCode.micPermissionDenied {
+                self.mute()
+                self.onError?(<span class="string">&quot;音频设备错误 \(code)&quot;</span>)
+            } <span class="keyword">else</span> {
+                self.leave { self.onError?(<span class="string">&quot;通话中断 \(code)，请重新进房&quot;</span>) }
+            }
+        }
+    }
+
+    nonisolated <span class="keyword">func</span> catRtcDidJoinRoom(channelId: String, uid: String, elapsedMs: Int) {}
+    nonisolated <span class="keyword">func</span> catRtcDidRemoteUserJoined(uid: String) {}
+    nonisolated <span class="keyword">func</span> catRtcDidRemoteUserLeft(uid: String, reason: Int) {}
+    nonisolated <span class="keyword">func</span> catRtcDidRemoteAudioMuted(uid: UInt, muted: Bool) {}
+    nonisolated <span class="keyword">func</span> catRtcDidReportActiveSpeakers(speakingUids: [String], allUids: [String]) {}
+}
+</code></pre></details></div>
+        <p>实现应用的取票函数 <code>fetchTicket</code>。在上麦、下麦或到期前向业务后端申请同一应用、账号、房间和场景的新业务 Token，不含 <code>Bearer</code> 前缀。示例先更新业务票，再续期媒体票。初始化或续票失败时核对设备时间和授权，切勿打印票据。</p>
+        <p>在主线程创建实例，<code>gatewayURL</code> 使用 URL 类型。传入三个异步函数，为请求设置超时，失败时抛错。</p>
+<ul><li><code>fetchTicket()</code> 无参数，返回 Token 字符串。</li><li><code>heartbeat()</code> 在业务服务确认当前用户在线后返回，无返回值。</li><li><code>isOnSeat()</code> 根据服务端完整麦位列表返回当前 UID 是否在麦（Bool）。</li></ul>
+        <div class="snippet"><div><span>Swift</span><button type="button" class="copy"><svg class="i sheets" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H5a2 2 0 0 0-2 2v10h2"/></svg><span>复制</span></button></div>
+<pre tabindex="0"><code><span class="keyword">let</span> voice = <span class="keyword">try</span> VoiceRoom(
+    gatewayURL: gatewayURL, appID: appID, businessToken: businessToken,
+    ticket: fetchTicket, heartbeat: heartbeat, isOnSeat: isOnSeat
+)
+voice.onError = { message in print(message) }</code></pre></div>
+        <p class="hint">AppSecret 仅保存在业务后端。<a href="samples.html">服务端签票示例</a>使用 300 秒有效期，首次进房只授予收听权限。</p>
+<h2 id="join"><a href="#join">3. 进房收听</a></h2><p>将 <code>voice</code> 存为房间页面的属性，回调中弱引用页面。进房回调返回 <code>0</code> 后启用上麦按钮。失败后创建新实例再试。 成功后自动播放远端音频，默认闭麦。</p>
+        <div class="snippet"><div><span>Swift</span><button type="button" class="copy"><svg class="i sheets" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H5a2 2 0 0 0-2 2v10h2"/></svg><span>复制</span></button></div>
+<pre tabindex="0"><code>voice.join { code in
+    <span class="keyword">guard</span> code == 0 <span class="keyword">else</span> { print(<span class="string">&quot;进房失败&quot;</span>, code); <span class="keyword">return</span> }
+    print(<span class="string">&quot;已进房，可以收听&quot;</span>)
+}</code></pre></div>
+<h2 id="mic"><a href="#mic">4. 上下麦与开闭麦</a></h2><p>先由业务服务分配麦位并授予发布权限，再按用户操作调用以下方法。上麦成功后麦克风仍然关闭。</p>
+        <dl class="actions"><dt>上麦</dt><dd>业务确认后调用 <code>try await voice.takeSeat()</code>。示例会换票并同步麦位，<code>voice.canUnmute</code> 为 true 时才允许开麦。</dd><dt>开麦</dt><dd>用户点击时调用 <code>await voice.unmute()</code>。拒绝录音权限时继续收听。</dd><dt>闭麦</dt><dd>调用 <code>voice.mute()</code>，保留麦位。</dd><dt>下麦</dt><dd>立即调用 <code>voice.dropSeat()</code>。业务撤权后调用 <code>try await voice.renew()</code> 换回听众票据。</dd></dl>
+        <p>示例进房后自动发送业务心跳、刷新麦位并检查授权。超过 60 秒未确认心跳或麦位时停发。恢复后重新上麦，由用户主动开麦。</p>
+        <p>被下麦或禁言时立即停发。下麦时即使本地操作失败，也要让后端释放麦位并撤销发布权。换票失败时保持闭麦，重新核对授权。</p>
+<h2 id="leave"><a href="#leave">5. 退出房间</a></h2><p>仍在麦上时先下麦。调用 <code>voice.leave { /* 释放实例 */ }</code>。示例会停止心跳和麦位轮询，等待完成回调后再进下一间房。 切换账号或房间时也按此顺序处理。</p>
+<h2 id="verify"><a href="#verify">6. 验证双向通话</a></h2><ol>
+        <li>两台设备使用同一个 AppID 和房间号，各用不同的 UID 和 Token。先给 A 上麦并开麦，确认 B 能听见，再交换角色。</li>
+        <li>两人同时开麦说话。A 闭麦后应能听到 B，B 应听不到 A。再测试 A 重新开麦、下麦和退出。iPhone 音乐档外放开麦时核对音频会话为 <code>PlayAndRecord</code> 和 <code>Default</code>，用媒体音量键调节。纯收听时可能使用 <code>Playback</code>。</li>
+        <li>如已开通水晶球，按应用、房间号和 UID 对照同一采样时段内 A 的发送码率与 B 对 A 的解码帧数和电平，再反向检查。断网重连后按原采样时间核对补报记录。缺少采样时先排查上报，不能直接判定静音。</li>
+        <li>只关闭人声时，继续发送的伴奏仍可产生解码电平。若使用<a href="#card">主播声卡</a>，请戴耳机并关闭房间回放的硬件回送。核对实际输入、直通状态和 3A，再拔卡复测，确认闭麦状态保持不变。当前版本未验证实体声卡，请在目标设备上完成这项验收。</li>
+        </ol>
+<h2 id="more"><a href="#more">进阶参考</a></h2><p>下方展示 SDK 原生接口。扩展功能时，请在 <code>VoiceRoom</code> 内复用已有的 <code>engine</code> 实例。</p>
+<details class="fold" id="card"><summary>主播声卡、3A 与本地音效</summary><p><strong>主播声卡与 3A · 1.9.0</strong></p>
+<p>在主线程对同一个语聊房引擎调用以下方法。可在进房前设置，也可在主播已上麦时调整。调用不会打开麦克风、申请麦位或切换音量类型，<code>true</code> 仅表示 SDK 接受了设置。</p>
+<div class="snippet"><div><span>swift</span><button type="button" class="copy"><svg class="i sheets" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H5a2 2 0 0 0-2 2v10h2"/></svg><span>复制</span></button></div>
+<pre tabindex="0"><code>@MainActor
+<span class="keyword">func</span> configureCard(_ engine: CatRTCEngineManager, hardwareDSP: Bool) -&gt; Bool {
+    <span class="keyword">if</span> hardwareDSP {
+        <span class="keyword">return</span> engine.setSoundCardMode(<span class="string">&quot;direct&quot;</span>)
+    }
+    <span class="keyword">return</span> engine.setSoundCardMode(<span class="string">&quot;processed&quot;</span>)
+        &amp;&amp; engine.setAudio3A(aec: <span class="keyword">true</span>, ans: <span class="keyword">true</span>, agc: <span class="keyword">false</span>)
+}</code></pre></div>
+<p>上面两种模式按需选一种。可调用 <code>engine.setSoundCardMode(&quot;auto&quot;)</code> 回到自动判断。设置保留在引擎实例上，切换主播账号时请按新用户的偏好重新设置。</p>
+<div class="table"><table><thead><tr><th>模式</th><th>适用情况与生效条件</th></tr></thead><tbody><tr><td><code>auto</code> 默认</td><td>使用 <code>studio_direct</code> 档位、实际采集 USB 或线路输入且输出为 USB、线路或有线耳机时，才进入直通</td></tr><tr><td><code>direct</code></td><td>在满足同样输入与输出条件时优先直通，允许音乐档申请。保留当前编码档位与伴奏混入，旁路 SDK 的 3A、变声、混响，关闭软件耳返</td></tr><tr><td><code>processed</code></td><td>由 SDK 处理人声。适用于没有硬件处理的声卡。声卡已有硬件处理时应避免叠加同类处理</td></tr></tbody></table></div>
+<p>AEC 控制回声消除，ANS 控制降噪，AGC 控制自动增益。语音档默认启用 AGC，音乐档和声卡档默认保留音量动态。外放或输出不明时保留 AEC 保护。掉卡时恢复人声处理，保留闭麦意愿。输入及输出以 iOS 实际路由为准，接口不会强制系统选择 USB 输入。声卡自身的监听、混音或回送需要主播在设备端配置。数字伴奏在话筒处理完成后混入，避免反复降噪。耳返仅允许已确认的有线耳机，直通时请用声卡自带监听。</p>
+<p>系统无法识别接在声卡后面的音箱。若声卡连接外放音箱，请选择 <code>processed</code> 并显式开启 AEC。若硬件混音已把远端声音回送到上行，请先在声卡上关闭该回送。</p>
+<p>在水晶球中同时核对请求模式、实际外部输入、直通状态、AEC、ANS 与 AGC。设备只接了 USB 输出、路由尚未就绪或音轨处理变更失败时，申请直通仍可能保持处理模式。没有采集帧时相关测量留空。音乐识别和外放窄带反馈抑制为启发式处理，持续高音可能误判。上线前需用目标声卡测试人声、弹唱、双讲和热插拔。此版本未验证实体声卡。</p>
+<p><strong>声卡立体声验收</strong>　直通控制人声处理，立体声需要单独协商。使用 iPhone 真机、音乐档或声卡档、启用双声道偏好，并确认签票包含 <code>stereo_supported=true</code>。iOS 真机切片可接收系统提供的双声道输入。若系统只提供单声道，麦克风居中，叠加立体声伴奏后编码前仍可能显示 <code>tx_channels=2</code>。Mac 和模拟器切片会回退到单声道上行（<code>channel_fallback=capture</code>）。接收端的 <code>rx_channels=2</code> 仅代表 PCM 回调格式，单声道内容也可能被复制到两路。验收声卡时请先停掉 SDK 数字伴奏，从声卡左右输入分别送入不同频率的测试信号，在远端逐路比较两频率的能量和串音。</p>
+<p><strong>本地短音效</strong>　<code>playEffect(key:filePath:loops:volume:)</code> 仅在本机播放，传本地文件路径或 file URL。相同键替换旧音效，最多同时播放 16 路，退出房间时停止。勿用它向听众发布背景音乐。</p></details>
+<details class="fold" id="playback"><summary>逐路音量、个人静音与麦位复核</summary><p>在示例的 <code>VoiceRoom</code> 内调用 <code>engine.setRemoteUserVolume(uid:volume:)</code> 调整指定用户的播放音量，范围 0 至 100。用 <code>engine.setMuteRemoteAudioStream(uid:mute:)</code> 单独静音，恢复时保留其音量。通过 <code>engine.onRemoteAudioSample</code> 核对逐路解码电平及本地播放设置。</p>
+<p>使用底层 <code>CatLiveKitTransport</code> 自行管理房间时，在服务端确认麦位后调用 <code>reconcileSeatPermission(_:)</code>。闭麦时若本地权限滞后，SDK 会只读复核。该调用不会申请麦位或开启麦克风。意外断连时若原来只发伴奏，完整重建后保持闭麦，等待用户主动开麦并重新选择歌曲。</p></details>
+<details class="fold" id="events"><summary>事件回调与错误码</summary><div class="table"><table><thead><tr><th>回调</th><th>业务处理</th></tr></thead><tbody><tr><td>catRtcDidJoinRoom</td><td>核对频道和 UID，更新连接状态。此时尚不能确认双向通话。</td></tr><tr><td>catRtcDidRemoteUserJoined / catRtcDidRemoteUserLeft</td><td>更新房间内远端连接状态，麦位归属以业务服务为准。</td></tr><tr><td>catRtcDidRemoteAudioMuted</td><td>同步远端静音标记。</td></tr><tr><td>catRtcDidReportActiveSpeakers</td><td>按 UID 更新说话光圈，不能将光圈当作对端播放证据。</td></tr><tr><td>catRtcTokenPrivilegeWillExpire</td><td>走业务服务续期。</td></tr><tr><td>catRtcDidOccurFatalError</td><td>关闭本地开麦状态，保存脱敏错误详情，按场景恢复。</td></tr></tbody></table></div>
+<div class="table"><table><thead><tr><th>错误码</th><th>含义</th><th>建议操作</th></tr></thead><tbody><tr><td>0</td><td>当前操作成功</td><td>等待相关音轨和统计，继续验证。</td></tr><tr><td>-1 / -5</td><td>未初始化或不允许发布</td><td>检查退房完成回调、麦位和 SFU 权限。</td></tr><tr><td>1001 / 1002</td><td>录音权限或音频设备、发布异常</td><td>先闭麦，检查系统权限、外设占用、发布授权和回调详情。</td></tr><tr><td>2001 / 2002</td><td>信令或媒体连接异常</td><td>检查 WSS、网络、票据和 SFU。重试前释放旧连接。</td></tr><tr><td>2003</td><td>票据异常</td><td>重新获取当前账号的临时票据，不重复使用旧票。</td></tr><tr><td>2004</td><td>路由已过期或与当前会话冲突</td><td>忽略旧回调，重新核对当前房间和引擎。</td></tr></tbody></table></div></details>
+<details class="fold" id="session"><summary>续期、心跳与路由切换</summary><p><strong>iOS 地域偏好与观测</strong>　初次签票时可传 <code>CatGatewayTokenRequest(roomId: roomID, preferredRegion: region)</code>。响应可读取 <code>region</code>、<code>nodeID</code> 和 <code>routeVersion</code>。仅当业务已获授权且确实知道运营商品牌时，设置 <code>gateway.telemetryCarrier</code>，UTF-8 不超过 48 字节。无需访问 SIM。底层传输直连时需向 <code>connect</code> 传入签票的路由版本，并调用 <code>startTelemetry</code> 绑定原网关，才能接收迁移提示。</p>
+<p>接入带 routeVersion 的语聊房会话后，SDK 每 10 秒复核路由。服务商改变时先闭麦并触发 onRoomRouteChanged。宿主应及时释放旧连接，使用新票据进入目标引擎。</p>
+<p><code>VoiceRoom</code> 每 15 秒请求一次业务心跳，每 30 秒拉取完整麦位列表。角色变化时，业务通知应立即触发对应操作。示例每秒检查授权，确认超时或撤权后需要重新上麦。</p>
+<p>收到 <code>catRtcTokenPrivilegeWillExpire</code> 时示例自动调用 <code>renew()</code>。发生路由切换时，示例退出旧连接并通过 <code>onError</code> 通知页面。此时根据新路由重新取票进房。</p>
+<h3 id="session-s1"><a href="#session-s1">iOS 1.9.1 通话连续性与队列恢复</a></h3>
+<p>音乐档和声卡档发生突发上行丢包时临时降低编码目标。恢复只依据新的有效采样，切换相同人声处理参数时保留滤波器状态。网关确认支持后，SDK 将同一身份和同一通话的积压记录按序合并，每批最多 16 条，退出事件只能在末尾。没有积压时立即上报。排查闭麦时，区分仅关人声和停止全部发布，后者才应在接收端播放缓冲排空后无声。接收端在远端发布静音后清除对应音轨的旧电平，远端音轨的 muted 仍表示本地屏蔽。</p>
+<h3 id="session-s2"><a href="#session-s2">iOS 1.8.0 伴奏保护与遥测补报</a></h3>
+<p>已有应用继续使用原取票回调和混音接口。更新依赖后重新编译，并将网关升级至 1.8.0 再开启新字段。语聊房开麦时仍用媒体音模式，SDK 会沿用当前的音轨、声道与伴奏增益。上行拥塞时会降低 Opus 编码目标，网络连续好转后再逐级恢复。业务层无需因为一次丢包、码率下降或水晶球短暂缺报而重新上麦、重播伴奏或切换音频会话。</p>
+<p>排查伴奏断续时，先核对发送端的 <code>bgm_publishing</code>、<code>tx_target_kbps</code>、<code>tx_bitrate_kbps</code> 和 <code>tx_retransmit_kbps</code>。同时查看两个接收端同一发送者的解码帧数和音频电平。iOS 每秒读取 RTP 统计。遇到同一音轨的重复计数器时，SDK 会在主运行循环异步重查，最多额外等待 100 毫秒。首次采样、计数器重置或重查后时间戳仍未推进时，实际码率可能为空，仍保留采样序号。0 表示在有效窗口内没有新增音频字节。请结合相邻采样和接收端解码帧数判断是否停发。iPhone 真机在高抖动和大量丢包补偿同时出现时会提前抬高接收缓冲下限，可能短时增加播放延迟。只看发送目标无法证明对端听见了伴奏。</p>
+<p>上报队列按通话独立保存在内存中，最多容纳 120 条待发记录。遇到暂时的网络错误、限流或服务端错误时按原序号重试。按 <code>call_id</code> 和 <code>sample_seq</code> 排序，使用 <code>sampled_at_ms</code> 核对原始采样时刻，使用网关 <code>ts</code> 核对收报时刻。<code>upload_attempt</code> 从 1 开始，重试或排队满 1 秒会标记 <code>replayed</code>。离房时 SDK 限时排空队列。应用被系统结束、凭证过期、积压超限或长时间断网仍可能留下缺口，缺报不等同于静音。</p></details>
+<details class="fold" id="music"><summary>伴奏、耳返与人声处理</summary><p>iPhone 的音乐档使用媒体音量。外放开麦时核对 <code>PlayAndRecord</code> 与 <code>Default</code>，纯收听时可能使用 <code>Playback</code>。内置麦克风支持立体声指向模式时 SDK 会尝试启用，外接输入沿用自身通道。单声道麦克风仍可叠加立体声伴奏。模拟器和 Mac 切片使用上游实现，适用于验证回退。使用 <code>CatGatewayClient</code> 自动读取能力。手动构造 <code>CatRTCSessionConfig</code> 时，按签票传入 <code>stereoSupported</code>，缺省按旧服务处理。</p>
+<p>iPhone 真机组件按当前发送流的 SSRC 找到音频轨，修改同一发送器的参数并回读。参数不可用时保留 WebRTC 原生控制，模拟器、Mac 与 Catalyst 不提供此真机扩展。语聊房采用软件回声消除与降噪，在混入音乐之前跟踪人声噪声底。附加回声处理仅在连续采集帧与新鲜的播放参考高度相关时减去相应分量。宿主已有播放处理器时不会覆盖它。声卡直通实际生效后旁路人声处理。发生噪声或回声时请先排除重复播放、重复开麦和多台外放设备相互串音。</p>
+<h3 id="music-s1"><a href="#music-s1">播放一首歌</a></h3>
+<p>先获取真实麦位和发布授权，完成上麦并打开麦克风。以下调用放在主线程，传入已下载到应用可读目录的本地文件。跨端联调推荐使用 48 kHz、PCM16、双声道 WAV。播放进度单位是毫秒，音量范围是 0 至 100，默认本机与上行各 80。</p>
+<div class="snippet"><div><span>swift</span><button type="button" class="copy"><svg class="i sheets" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H5a2 2 0 0 0-2 2v10h2"/></svg><span>复制</span></button></div>
+<pre tabindex="0"><code><span class="keyword">import</span> CatRTCKit
+
+<span class="keyword">func</span> playSong(_ rtc: CatRTCEngineManager, path: String) {
+    rtc.startMonitoring { state, _, _ in
+        <span class="keyword">if</span> state == .ended { print(<span class="string">&quot;播放结束&quot;</span>) }
+        <span class="keyword">if</span> state == .failed { print(<span class="string">&quot;无法解码伴奏&quot;</span>) }
+    }
+    rtc.adjustAudioMixingPlayoutVolume(40, callBack: nil)
+    rtc.adjustAudioMixingPublishVolume(75, callBack: nil)
+    rtc.playBackgroundMusic(path, playMode: 1) { code, _ in
+        <span class="keyword">guard</span> code == 0 <span class="keyword">else</span> {
+            print(<span class="string">&quot;伴奏未启动，错误码 \(code)&quot;</span>)
+            <span class="keyword">return</span>
+        }
+        rtc.setVoiceEffect(.bright)
+        rtc.setReverb(.room)
+    }
+}
+
+<span class="keyword">func</span> startHeadphoneMonitor(_ rtc: CatRTCEngineManager) -&gt; Bool {
+    rtc.setInEarMonitoringVolume(25)
+    <span class="keyword">return</span> rtc.enableInEarMonitoring(<span class="keyword">true</span>)
+}</code></pre></div>
+<p>传 1 播放一遍，传 -1 循环。返回 0 表示播放器接受了请求。未获得麦位返回 -5，未初始化返回 -1，文件无法打开或设备启动失败返回 1002。收到失败或结束回调时更新播放界面。使用 <code>CatLiveKitTransport</code> 自行管理会话的宿主通过 <code>transport.music</code> 控制相同的处理器。使用业务上麦状态及 <code>transport.canPublish</code> 双重检查权限，并在下麦时主动关闭发布和停止音乐。</p>
+<div class="table"><table><thead><tr><th>用户操作</th><th>iOS 调用</th><th>观察结果</th></tr></thead><tbody><tr><td>只关闭人声</td><td><code>setMuteLocalMicIgnoreMusic(true)</code></td><td>屏蔽麦克风和混响尾音，伴奏继续。录音设备仍在运行。返回 -5 时检查发布状态</td></tr><tr><td>恢复人声</td><td><code>setMuteLocalMicIgnoreMusic(false)</code></td><td>只对已授权且已经打开的轨道生效</td></tr><tr><td>禁止所有上行</td><td><code>setMuteLocalAudioStream(true)</code></td><td>停止发流，本地伴奏继续。再次开麦须由用户明确操作</td></tr><tr><td>暂停、跳转、继续</td><td><code>pauseAudioMixing(nil)</code>、<code>setAudioMixingPosition(15000, callBack: nil)</code>、<code>resumeAudioMixing(nil)</code></td><td>暂停期间进度保持，恢复后从第 15 秒继续</td></tr><tr><td>恢复原声</td><td><code>setVoiceEffect(.original)</code>、<code>setReverb(.off)</code></td><td>可选变声为 bright 和 deep，混响为 room 和 hall</td></tr><tr><td>结束播放</td><td><code>stopAudioMixing(nil)</code></td><td>清空待送出的伴奏。远端可能有少量已入队帧</td></tr><tr><td>下麦</td><td><code>setRoleType(.audience) { _ in }</code></td><td>停止伴奏、耳返与发布，同时由业务服务撤销麦权</td></tr></tbody></table></div>
+<p>耳返默认关闭。iOS 只在已开麦且输出为有线耳机时接受开启请求，失败返回 false，切至扬声器或闭麦后关闭。耳返只播放处理后的人声。请用真实耳机核验延迟、音量和拔线保护。</p>
+<h3 id="music-s2"><a href="#music-s2">如何核对听感与水晶球</a></h3>
+<ol start="1"><li>把播放音量调为 0，推流音量设为 80。仅关闭人声后，发送端应有 <code>muted=true</code>、<code>bgm_playing=true</code> 和 <code>bgm_publishing=true</code>。在接收端按 UID 检查 <code>remote_audio</code> 的解码帧数和电平。</li><li>保持人声关闭，将推流音量调至 0。等播放队列和一个完整采样周期结束，再检查接收电平是否归零。对照 <code>bgm_state</code>、<code>bgm_position_ms</code>、<code>bgm_local_volume</code> 和 <code>bgm_publish_volume</code>。暂停或停止当秒仍可能包含切换前的伴奏帧。</li><li><code>voice_effect</code>、<code>reverb</code> 记录预设。<code>ear_monitoring</code> 以实际本机监听为准。<code>tx_channels</code> 表示本周期交给编码器的 PCM 声道数，没有数据时留空。双频分离需在接收端分别测量两路解码 PCM，并单独验证硬件输出。</li></ol>
+<h3 id="music-s3"><a href="#music-s3">原生依赖与复现</a></h3>
+<p>iOS 设备切片基于 <a href="https://github.com/livekit/webrtc-xcframework/releases/tag/150.7871.10" target="_blank" rel="noopener noreferrer">LiveKit WebRTC 150.7871.10<svg class="i links" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6L10 14m0-9H5v14h14v-5"/></svg></a>。<a href="https://github.com/qssisok/catrtc-ios-sdk/tree/1.9.4/Native" target="_blank" rel="noopener noreferrer">构建脚本<svg class="i links" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6L10 14m0-9H5v14h14v-5"/></svg></a> 固定上游源码、补丁及预编译归档校验值。在安装了 Xcode、Python 3.11+ 和构建依赖的 Mac 上，可在 SDK 根目录运行 <code>python3 Native/build_apple.py /tmp/catrtc-apple-build</code>。请使用独立的新目录。构建后核对接口、设备切片及真机采集。已发布文件使用发行页所列 SHA-256 校验。</p>
+<h3 id="music-s4"><a href="#music-s4">iOS 人声处理与许可</a></h3>
+<p>音乐档保留左右声道。iOS 设备上，人声处理在 WebRTC 处理后用播放参考拟合直达和反射路径。随后在 48 kHz、10 ms 采集块中逐声道运行 <a href="https://github.com/xiph/rnnoise/tree/v0.1" target="_blank" rel="noopener noreferrer">RNNoise v0.1<svg class="i links" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6L10 14m0-9H5v14h14v-5"/></svg></a>，保留一帧延迟来对齐干湿声。音频格式不匹配时保留已有处理。伴奏独立混入，无需送入降噪模型。分发时保留 SDK 中的 <a href="https://github.com/qssisok/catrtc-ios-sdk/blob/1.9.4/LICENSE" target="_blank" rel="noopener noreferrer">许可与第三方声明<svg class="i links" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6L10 14m0-9H5v14h14v-5"/></svg></a>。</p></details></article>
+<nav class="pager" aria-label="翻页"><a href="index.html">返回接入概览</a><a class="page1" href="quality.html">水晶球与通话验收 <svg class="i next" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a></nav>
+<footer>CatRTC SDK · v1.9.4<a href="#top">回到顶部 ↑</a></footer></main>
+<aside class="rail"><h3>本页目录</h3><div class="outline"><a href="#install">1. 安装 SDK 与配置权限</a><a href="#auth">2. 接入业务鉴权</a><a href="#join">3. 进房收听</a><a href="#mic">4. 上下麦与开闭麦</a><a href="#leave">5. 退出房间</a><a href="#verify">6. 验证双向通话</a><a href="#more">进阶参考</a></div><section><h3>发行资源</h3><a href="https://github.com/qssisok/catrtc-ios-sdk/releases/tag/1.9.4" target="_blank" rel="noopener noreferrer">iOS SDK<svg class="i links" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6L10 14m0-9H5v14h14v-5"/></svg></a><a href="https://github.com/qssisok/catrtc-android-sdk/releases/tag/v1.9.4" target="_blank" rel="noopener noreferrer">Android SDK<svg class="i links" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6L10 14m0-9H5v14h14v-5"/></svg></a><a href="https://github.com/qssisok/catrtc-windows-sdk/releases/tag/v1.9.4" target="_blank" rel="noopener noreferrer">Windows SDK<svg class="i links" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6L10 14m0-9H5v14h14v-5"/></svg></a></section></aside></div>
+<dialog id="finder" aria-label="搜索文档"><div><svg class="i search" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/></svg><input type="search" id="query" aria-label="关键词" placeholder="输入平台、接口或问题…" autocomplete="off" maxlength="100"><button id="close" aria-label="关闭搜索">关闭</button></div>
+<div id="results"></div><small>↑ ↓ 选择　↵ 打开　Esc 关闭</small></dialog>
+</body></html>

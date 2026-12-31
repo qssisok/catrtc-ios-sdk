@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="CatRTC 1.9.4 · Windows 快速接入。实时语音 SDK 的安装、服务端签票、接口与通话质量排查。">
+<title>Windows 快速接入 · CatRTC 开发者文档</title>
+<link rel="canonical" href="https://qssisok.github.io/catrtc-ios-sdk/windows.html">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/docs.css">
+<script src="assets/index.js" defer></script><script src="assets/docs.js" defer></script>
+</head><body id="top">
+<a class="skip" href="#main">跳到正文</a>
+<header><div class="bar"><button id="menu" type="button" aria-label="文档目录" aria-expanded="false" aria-controls="side"><svg class="i menu" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+<a class="brand" href="index.html"><img width="34" height="34" alt="" src="assets/favicon.svg">CatRTC <span>开发者文档</span></a>
+<nav aria-label="主导航"><a href="index.html" class="active">接入指南</a><a href="token.html">服务端 API</a><a href="quality.html">质量与排障</a><a href="releases.html">版本记录</a></nav>
+<button id="open" type="button" aria-label="搜索文档"><svg class="i search" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/></svg><span>搜索文档</span><kbd>⌘ K</kbd></button>
+<button id="theme" type="button" aria-label="切换主题"><svg class="i moon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 13.5A9 9 0 0 1 10.5 3 9.1 9.1 0 1 0 21 13.5Z"/></svg><svg class="i sun" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></svg></button></div></header>
+<div class="layout"><aside id="side"><nav aria-label="文档目录"><section><h3><svg class="i book" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6q-4-3-10-1v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14"/></svg>快速入门</h3><a href="index.html">接入概览</a></section><section><h3><svg class="i code" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>客户端 SDK</h3><a href="ios.html">iOS 快速接入</a><a href="android.html">Android 快速接入</a><a href="windows.html" aria-current="page">Windows 快速接入</a></section><section><h3><svg class="i terminal" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></svg>服务端 API</h3><a href="start.html">接入流程与凭证</a><a href="token.html">业务 Token</a><a href="samples.html">签票示例</a><a href="api.html">应用与房间管理</a><a href="webhook.html">Webhook 回调</a><a href="account.html">企业账号与项目</a></section><section><h3><svg class="i signal" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg>质量与排障</h3><a href="prepare.html">音频与网络准备</a><a href="quality.html">水晶球与通话验收</a><a href="usage.html">用量与质量查询</a><a href="billing.html">账单与工单</a><a href="errors.html">常见错误</a></section><section><h3><svg class="i clock" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 6v7l4 2"/></svg>更新与资源</h3><a href="releases.html">版本记录</a></section></nav></aside>
+<button id="shade" aria-label="收起目录" hidden></button>
+<main id="main">
+<div class="crumb"><a href="index.html">文档中心</a><span>›</span>客户端 SDK</div>
+<div class="title"><h1>Windows 快速接入</h1><span>v1.9.4</span></div>
+<details class="local"><summary>本页目录</summary><a href="#install">1. 安装 SDK 与配置权限</a><a href="#auth">2. 接入业务鉴权</a><a href="#join">3. 进房收听</a><a href="#mic">4. 上下麦与开闭麦</a><a href="#leave">5. 退出房间</a><a href="#verify">6. 验证双向通话</a><a href="#more">进阶参考</a></details><article><p class="lead">.NET 8 · x64 · C#　用两个账号加入同一语聊房，先收听，再上麦通话。</p>
+        <div class="notice"><svg class="i note" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg><span>仅需 AppID、HTTPS 网关根地址和业务 Token。使用可信的网关地址，无需私有路径。文档站仅提供静态页面。</span></div>
+<h2 id="install"><a href="#install">1. 安装 SDK 与配置权限</a></h2><p>项目目标设为 <code>net8.0-windows10.0.20348.0</code>，以 <code>win-x64</code> 运行。保留 nuget.org，在项目目录打开 PowerShell，已配置 CatRTC 源时只执行最后一行。</p><div class="snippet"><div><span>PowerShell</span><button type="button" class="copy"><svg class="i sheets" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H5a2 2 0 0 0-2 2v10h2"/></svg><span>复制</span></button></div>
+<pre tabindex="0"><code><span class="keyword">if</span> (!(Test-Path .\nuget.config)) { dotnet <span class="keyword">new</span> nugetconfig }
+dotnet nuget add <span class="keyword">source</span> https:<span class="comment">//qssisok.github.io/catrtc-ios-sdk/nuget/index.json --name CatRTC --configfile .\nuget.config</span>
+dotnet add package Keke.CatRTC.Net --version 1.9.4</code></pre></div><p>在 Windows 隐私设置中允许桌面应用使用麦克风。确认有可用的输出和输入设备。发布时保留 <code>dotnet publish -c Release -r win-x64</code> 的完整输出，包括原生 DLL。</p><details class="fold" id="offline"><summary>更新已有包源或使用本地 NuGet 包</summary><p>将应用项目设为 <code>net8.0-windows10.0.20348.0</code>，以 <code>win-x64</code> 运行和发布。在项目目录打开 PowerShell，添加免登录的 CatRTC NuGet 源，并保留 nuget.org 以还原依赖。已配置新源时只需执行最后一行。旧版使用同名源时，将第一条源管理命令换为 <code>dotnet nuget update source CatRTC --source https://qssisok.github.io/catrtc-ios-sdk/nuget/index.json --configfile .\nuget.config</code>。</p>
+<p>NuGet 会还原 Livekit.Rtc.Dotnet 0.1.8 和 NAudio、NAudio.Wasapi、NAudio.Asio 2.2.1。部署时保留 <code>dotnet publish -c Release -r win-x64</code> 的完整输出，包括 <code>livekit_ffi.dll</code>、<code>catrtc_livekit_ffi.dll</code> 和 <code>catrtc_rnnoise.dll</code>。也可从 <a href="https://github.com/qssisok/catrtc-windows-sdk/releases" target="_blank" rel="noopener noreferrer">GitHub Releases<svg class="i links" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6L10 14m0-9H5v14h14v-5"/></svg></a> 下载对应版本的 nupkg，按 SHA256SUMS 校验后加入本地 NuGet 源。</p></details>
+<h2 id="auth"><a href="#auth">2. 接入业务鉴权</a></h2><p>使用平台提供的网关根地址，如 <code>https://rtc.example.com</code>。AppID 用字符串。业务后端根据登录账号、房间和权限签发短期 <code>catrtc-join</code> 业务 Token，传入原文。SDK 自动读取 UID、房间和场景，由网关验签。</p>
+        <div class="snippet"><div><span>C#</span><button type="button" class="copy"><svg class="i sheets" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H5a2 2 0 0 0-2 2v10h2"/></svg><span>复制</span></button></div>
+<pre tabindex="0"><code><span class="keyword">using</span> <span class="keyword">var</span> gateway = CatGatewayClient.FromBusinessToken(
+    <span class="keyword">new</span> Uri(gatewayUrl), appId, businessToken);</code></pre></div>
+        <p>以上是 SDK 初始化方式。下方完整示例已包含这一步，可直接使用，无需重复创建网关。换房或切换账号时先退房。旧邀请入口不能通过删除路径改成 AppID 入口。</p>
+        <p>将 <strong>VoiceRoom.cs</strong> 加入应用工程。这个示例封装了进房、麦克风控制、到期续票和退房。每次通话创建一个实例。</p>
+        <div class="snippet"><div><span>VoiceRoom.cs</span><button class="download" type="button" data-file="VoiceRoom.cs" hidden>下载文件</button><button type="button" class="copy"><svg class="i sheets" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H5a2 2 0 0 0-2 2v10h2"/></svg><span>复制全文</span></button></div>
+<details id="example"><summary>查看完整代码</summary><pre tabindex="0"><code><span class="keyword">using</span> System;
+<span class="keyword">using</span> System.Threading;
+<span class="keyword">using</span> System.Threading.Tasks;
+<span class="keyword">using</span> Keke.CatRTC.Net;
+<span class="keyword">using</span> Keke.CatRTC.Net.Protocol;
+
+<span class="keyword">public</span> sealed <span class="keyword">class</span> VoiceRoom : IAsyncDisposable
+{
+    readonly CatGatewayClient gateway;
+    readonly CatRtcEngine rtc;
+    readonly Action&lt;string&gt; onError;
+    readonly Func&lt;CancellationToken, Task&lt;string&gt;&gt; fetchTicket;
+    readonly CancellationTokenSource lifetime = <span class="keyword">new</span>();
+    readonly SemaphoreSlim tickets = <span class="keyword">new</span>(1, 1);
+    long seatVersion, ticketVersion, lastAutoRenew;
+    int joined, closed;
+
+    <span class="keyword">public</span> VoiceRoom(string gatewayUrl, string appId, string businessToken,
+        Func&lt;CancellationToken, Task&lt;string&gt;&gt; fetchTicket,
+        Action&lt;string&gt; onError)
+    {
+        this.onError = onError;
+        this.fetchTicket = fetchTicket ?? <span class="keyword">throw</span> <span class="keyword">new</span> ArgumentNullException(nameof(fetchTicket));
+        gateway = CatGatewayClient.FromBusinessToken(<span class="keyword">new</span> Uri(gatewayUrl), appId, businessToken);
+        rtc = <span class="keyword">new</span> CatRtcEngine(gateway);
+        rtc.OnConnectionFatalError += OnFailure;
+        rtc.OnTokenPrivilegeWillExpire += OnExpiry;
+    }
+
+    <span class="comment">// 每个实例只用于一次进房，换房时创建新实例。</span>
+    <span class="keyword">public</span> Task&lt;bool&gt; JoinAsync() =&gt; RunAsync(<span class="string">&quot;进房&quot;</span>, <span class="keyword">async</span> () =&gt;
+        Interlocked.Exchange(ref joined, 1) == 0 &amp;&amp;
+        <span class="keyword">await</span> rtc.JoinRoomAsync(gateway.BusinessRoomId!, lifetime.Token) == CatErrorCode.Ok);
+
+    <span class="comment">// 业务服务确认麦位后再取票。上麦成功仍需用户主动开麦。</span>
+    <span class="keyword">public</span> Task&lt;bool&gt; TakeSeatAsync()
+    {
+        long version = Interlocked.Increment(ref seatVersion);
+        <span class="keyword">return</span> RunAsync(<span class="string">&quot;上麦&quot;</span>, <span class="keyword">async</span> () =&gt;
+        {
+            <span class="keyword">if</span> (!<span class="keyword">await</span> RefreshAsync() ||
+                version != Interlocked.Read(ref seatVersion)) <span class="keyword">return</span> <span class="keyword">false</span>;
+            <span class="keyword">if</span> (!<span class="keyword">await</span> rtc.SetRoleTypeAsync(CatRole.Broadcaster)) <span class="keyword">return</span> <span class="keyword">false</span>;
+            <span class="keyword">if</span> (version == Interlocked.Read(ref seatVersion)) <span class="keyword">return</span> <span class="keyword">true</span>;
+            <span class="keyword">await</span> rtc.SetRoleTypeAsync(CatRole.Audience); <span class="comment">// 切换期间发生了下麦</span>
+            <span class="keyword">return</span> <span class="keyword">false</span>;
+        });
+    }
+
+    <span class="keyword">public</span> Task&lt;bool&gt; MuteAsync(bool muted) =&gt; RunAsync(muted ? <span class="string">&quot;闭麦&quot;</span> : <span class="string">&quot;开麦&quot;</span>,
+        () =&gt; rtc.SetMicrophoneMutedAsync(muted), needsTicket: <span class="keyword">false</span>);
+
+    <span class="keyword">public</span> Task&lt;bool&gt; DropSeatAsync()
+    {
+        Interlocked.Increment(ref seatVersion);
+        <span class="comment">// 切回听众立即停止采集并取消发布，不等待正在进行的网络请求。</span>
+        <span class="keyword">return</span> RunAsync(<span class="string">&quot;下麦&quot;</span>, () =&gt; rtc.SetRoleTypeAsync(CatRole.Audience), needsTicket: <span class="keyword">false</span>);
+    }
+
+    <span class="keyword">public</span> Task&lt;bool&gt; RenewAsync() =&gt; RunAsync(<span class="string">&quot;续期&quot;</span>, () =&gt; RefreshAsync());
+
+    <span class="keyword">void</span> OnExpiry()
+    {
+        long version = Interlocked.Read(ref ticketVersion);
+        _ = RunAsync(<span class="string">&quot;自动续期&quot;</span>, () =&gt; RefreshAsync(version));
+    }
+
+    <span class="keyword">async</span> Task&lt;bool&gt; RefreshAsync(long? expiryVersion = null)
+    {
+        <span class="comment">// 排队期间已换到新票，忽略旧提醒。</span>
+        <span class="keyword">if</span> (expiryVersion.HasValue &amp;&amp; expiryVersion != ticketVersion) <span class="keyword">return</span> <span class="keyword">true</span>;
+        bool renewed = <span class="keyword">false</span>;
+        <span class="keyword">try</span>
+        {
+            <span class="keyword">if</span> (expiryVersion.HasValue)
+            {
+                <span class="comment">// SDK 提前 120 秒提醒，避免过短的票据触发连续请求。</span>
+                long now = Environment.TickCount64;
+                <span class="keyword">if</span> (lastAutoRenew != 0 &amp;&amp; now - lastAutoRenew &lt; 10_000) <span class="keyword">return</span> <span class="keyword">false</span>;
+                lastAutoRenew = now;
+            }
+            <span class="comment">// 由已登录的业务服务按当前麦位签发同一用户、房间和场景的新票。</span>
+            <span class="keyword">var</span> ct = lifetime.Token;
+            string next = <span class="keyword">await</span> fetchTicket(ct).WaitAsync(TimeSpan.FromSeconds(8), ct);
+            ct.ThrowIfCancellationRequested();
+            renewed = gateway.UpdateBusinessToken(next) &amp;&amp; <span class="keyword">await</span> rtc.RenewTokenAsync(ct);
+            <span class="keyword">if</span> (renewed) Interlocked.Increment(ref ticketVersion);
+            <span class="keyword">return</span> renewed;
+        }
+        finally { <span class="keyword">if</span> (!renewed) <span class="keyword">await</span> MuteAsync(<span class="keyword">true</span>); }
+    }
+
+    <span class="keyword">async</span> Task&lt;bool&gt; RunAsync(string name, Func&lt;Task&lt;bool&gt;&gt; action, bool needsTicket = <span class="keyword">true</span>)
+    {
+        <span class="keyword">if</span> (Volatile.Read(ref closed) != 0) <span class="keyword">return</span> <span class="keyword">false</span>;
+        <span class="keyword">try</span>
+        {
+            <span class="keyword">if</span> (needsTicket) <span class="keyword">await</span> tickets.WaitAsync(lifetime.Token);
+            <span class="keyword">try</span>
+            {
+                <span class="keyword">if</span> (<span class="keyword">await</span> action()) <span class="keyword">return</span> Volatile.Read(ref closed) == 0;
+            }
+            finally { <span class="keyword">if</span> (needsTicket) tickets.Release(); }
+            Report(name + <span class="string">&quot;未生效，请核对票据有效期、权限和连接&quot;</span>);
+        }
+        <span class="keyword">catch</span> (Exception e) { Report($<span class="string">&quot;{name}失败 ({e.GetType().Name})&quot;</span>); }
+        <span class="keyword">return</span> <span class="keyword">false</span>;
+    }
+
+    <span class="keyword">void</span> OnFailure(int code, string reason) =&gt; Report($<span class="string">&quot;RTC 错误 {code}&quot;</span>);
+
+    <span class="keyword">void</span> Report(string message)
+    {
+        <span class="keyword">if</span> (Volatile.Read(ref closed) != 0) <span class="keyword">return</span>;
+        <span class="keyword">try</span> { onError(message); }
+        <span class="keyword">catch</span> (Exception) { System.Diagnostics.Trace.TraceWarning(<span class="string">&quot;错误回调异常&quot;</span>); }
+    }
+
+    <span class="keyword">async</span> Task CancelTicketsAsync()
+    {
+        <span class="keyword">try</span> { <span class="keyword">await</span> lifetime.CancelAsync(); }
+        <span class="keyword">catch</span> (Exception) { System.Diagnostics.Trace.TraceWarning(<span class="string">&quot;取消取票时回调异常&quot;</span>); }
+        finally { lifetime.Dispose(); }
+    }
+
+    <span class="keyword">public</span> <span class="keyword">async</span> ValueTask DisposeAsync()
+    {
+        <span class="keyword">if</span> (Interlocked.Exchange(ref closed, 1) != 0) <span class="keyword">return</span>;
+        rtc.OnTokenPrivilegeWillExpire -= OnExpiry;
+        rtc.OnConnectionFatalError -= OnFailure;
+        _ = CancelTicketsAsync(); <span class="comment">// 退出不等待业务取票或取消回调。</span>
+        <span class="keyword">try</span> { <span class="keyword">await</span> rtc.DisposeAsync(); } <span class="comment">// SDK 会退房并结束采集和播放。</span>
+        finally { gateway.Dispose(); }
+    }
+}
+</code></pre></details></div>
+        <p>实现应用的取票函数 <code>fetchTicket</code>。在上麦、下麦或到期前向业务后端申请同一应用、账号、房间和场景的新业务 Token，不含 <code>Bearer</code> 前缀。示例先更新业务票，再续期媒体票。初始化或续票失败时核对设备时间和授权，切勿打印票据。</p>
+        <p><code>fetchTicket</code> 接收 <code>(CancellationToken ct)</code>，返回 <code>Task&lt;string&gt;</code>。错误回调可能在工作线程触发，更新界面前切回 UI 线程。</p>
+        <div class="snippet"><div><span>C#</span><button type="button" class="copy"><svg class="i sheets" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H5a2 2 0 0 0-2 2v10h2"/></svg><span>复制</span></button></div>
+<pre tabindex="0"><code><span class="keyword">var</span> voice = <span class="keyword">new</span> VoiceRoom(gatewayUrl, appId, businessToken, fetchTicket,
+                          message =&gt; System.Diagnostics.Trace.WriteLine(message));</code></pre></div>
+        <p class="hint">AppSecret 仅保存在业务后端。<a href="samples.html">服务端签票示例</a>使用 300 秒有效期，首次进房只授予收听权限。</p>
+<h2 id="join"><a href="#join">3. 进房收听</a></h2><p>等待 <code>JoinAsync</code> 返回 <code>true</code> 再启用上麦按钮。让房间页面持有该实例，事件处理方法使用 <code>async</code>。 成功后自动播放远端音频，默认闭麦。</p>
+        <div class="snippet"><div><span>C#</span><button type="button" class="copy"><svg class="i sheets" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H5a2 2 0 0 0-2 2v10h2"/></svg><span>复制</span></button></div>
+<pre tabindex="0"><code><span class="keyword">if</span> (!<span class="keyword">await</span> voice.JoinAsync())
+{
+    <span class="keyword">await</span> voice.DisposeAsync();
+    <span class="keyword">return</span>;
+}
+System.Diagnostics.Trace.WriteLine(<span class="string">&quot;已进房，可以收听&quot;</span>);</code></pre></div>
+<h2 id="mic"><a href="#mic">4. 上下麦与开闭麦</a></h2><p>先由业务服务分配麦位并授予发布权限，再按用户操作调用以下方法。上麦成功后麦克风仍然关闭。</p>
+        <dl class="actions"><dt>上麦</dt><dd>授权后调用 <code>await voice.TakeSeatAsync()</code>。示例先换票再切换主播角色，返回 true 后允许开麦。</dd><dt>开麦</dt><dd>用户点击时调用 <code>await voice.MuteAsync(false)</code>，返回 true 后更新界面。</dd><dt>闭麦</dt><dd>调用 <code>await voice.MuteAsync(true)</code>，保留麦位。</dd><dt>下麦</dt><dd>调用 <code>await voice.DropSeatAsync()</code>。业务撤权后调用 <code>await voice.RenewAsync()</code>。检查每次调用的返回值。</dd></dl>
+        
+        <p>被下麦或禁言时立即停发。下麦时即使本地操作失败，也要让后端释放麦位并撤销发布权。换票失败时保持闭麦，重新核对授权。</p>
+<h2 id="leave"><a href="#leave">5. 退出房间</a></h2><p>仍在麦上时先下麦。调用 <code>await voice.DisposeAsync()</code>。等待 SDK 退房并释放设备和网关后，再创建下一间房的实例。 切换账号或房间时也按此顺序处理。</p>
+<h2 id="verify"><a href="#verify">6. 验证双向通话</a></h2><ol>
+        <li>两台设备使用同一个 AppID 和房间号，各用不同的 UID 和 Token。先给 A 上麦并开麦，确认 B 能听见，再交换角色。</li>
+        <li>两人同时开麦说话。A 闭麦后应能听到 B，B 应听不到 A。再测试 A 重新开麦、下麦和退出。在 Windows 音量合成器中调节应用音量。默认使用 WASAPI 共享模式和 <code>Role.Multimedia</code> 设备。</li>
+        <li>如已开通水晶球，按应用、房间号和 UID 对照同一采样时段内 A 的发送码率与 B 对 A 的解码帧数和电平，再反向检查。断网重连后按原采样时间核对补报记录。缺少采样时先排查上报，不能直接判定静音。</li>
+        <li>只关闭人声时，继续发送的伴奏仍可产生解码电平。若使用<a href="#card">主播声卡</a>，请戴耳机并关闭房间回放的硬件回送。核对实际输入、直通状态和 3A，再拔卡复测，确认闭麦状态保持不变。当前版本未验证实体声卡，请在目标设备上完成这项验收。</li>
+        </ol>
+<h2 id="more"><a href="#more">进阶参考</a></h2><p>下方展示 SDK 原生接口。扩展功能时，请在 <code>VoiceRoom</code> 内复用已有的 <code>rtc</code> 实例。</p>
+<details class="fold" id="card"><summary>主播声卡、3A 与本地音效</summary><p><strong>1.9.4 · 主播声卡和 3A</strong></p>
+<p>从 1.8.0 升级时先升级网关和水晶球，再更新 SDK 并重新编译宿主。沿用原有进房及麦位接口。</p>
+<p>在上麦前选好系统设备。若声卡硬件已经完成降噪、回声和增益处理，适合使用耳机监听并请求直通。应用可在通话中修改处理偏好，不必重新进房。</p>
+<div class="snippet"><div><span>csharp</span><button type="button" class="copy"><svg class="i sheets" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H5a2 2 0 0 0-2 2v10h2"/></svg><span>复制</span></button></div>
+<pre tabindex="0"><code><span class="comment">// 进房前选择专业编码档位</span>
+rtc.SetAudioProfile(CatAudioProfile.StudioDirect);
+rtc.SetSoundCardMode(<span class="string">&quot;auto&quot;</span>);
+
+<span class="comment">// 确认使用外接声卡和耳机后，可手动请求直通</span>
+bool accepted = rtc.SetSoundCardMode(<span class="string">&quot;direct&quot;</span>);
+
+<span class="comment">// 声卡只提供采集时，改用软件处理。以下为另一种选择</span>
+rtc.SetSoundCardMode(<span class="string">&quot;processed&quot;</span>);
+rtc.SetAudio3A(aec: <span class="keyword">true</span>, ans: <span class="keyword">true</span>, agc: <span class="keyword">false</span>);</code></pre></div>
+<ul><li><code>auto</code> 仅在专业档、线路或数字输入以及耳机、线路或数字输出时启用直通。若设备只标为普通麦克风，明确请求 <code>direct</code> 且系统能确认是 USB 输入时也可直通。只连接 USB 播放设备、已知内置话筒、扬声器外放或输出类型不明均不满足直通条件。部分驱动隐藏 USB 控制器信息，此时采用软件处理。不要把线路输出接外放后开启直通。</li><li><code>SetSoundCardMode</code> 和 <code>SetAudio3A</code> 返回 true 只表示设置已受理。直通时跳过 SDK 的回声消除、降噪、自动增益及人声修饰，仍执行麦位权限、闭麦和伴奏混音。当前采集为单声道 PCM，伴奏和上行可双声道。系统驱动、硬件和编码仍可处理信号。</li><li>处理模式默认开启降噪，语音档默认开启 AGC。自动回声处理默认在耳机、听筒关闭。在外放和无法确认的输出上，即使请求关闭 AEC 也保留保护。持续周期信号可减轻神经降噪并暂停自动增益。持续、响亮且能量集中在单个频率的声音可能触发窄带抑制，须在实际设备验证误触发和残余反馈。</li><li>跟随系统默认设备时，SDK 定期检查实际端点变化，按原闭麦意愿和发布授权恢复。手动指定的输入不可用时只尝试原设备，避免擅自开启另一支麦克风。手动切换端点仍需先退房。</li><li>在 <code>OnMediaSample</code> 中核对 <code>SoundCardMode</code>、<code>ExternalInput</code>、<code>SoundCardDirect</code>、<code>AecEnabled</code>、<code>NsEnabled</code>、<code>AgcEnabled</code>。有采集帧时，<code>AgcEnabled</code> 表示当前链路是否启用了自动增益。静音或音乐保护期间即使暂时不提升音量，已启用的 AGC 仍显示为开启。直通时 AGC 关闭，<code>MusicDetected</code> 和 <code>FeedbackSuppressed</code> 因跳过检测而留空。无采集帧时，3A 和检测结果均留空。</li><li>在房间内调用 <code>rtc.PlayEffect(&quot;gift&quot;, wavPath, loops: 1, volume: 70)</code> 播放仅本端可听的短音效。支持 PCM16 单声道或立体声 WAV，8 至 96 kHz，最长 30 秒，最多同时 8 个键，-1 表示循环。用 <code>SetEffectVolume(&quot;gift&quot;, 40)</code> 或 <code>StopEffect(&quot;gift&quot;)</code> 调整或停止。文件解码同步执行，建议在非 UI 线程调用。下麦和房间关闭清理音效。</li></ul></details>
+<details class="fold" id="network"><summary>弱网保护、重连与设备选择</summary><h3 id="network-s1"><a href="#network-s1">1.8.0 弱网保护与水晶球补报</a></h3>
+<ul><li>无需更改入房接口。建议先升级网关，再更新 SDK 并重新编译宿主。应用仍使用同一 AppID 和业务房间 ID，AppSecret 仅用于服务端签发短期票据。</li><li>当发送速率至少为 16 kbps 且单个窗口重传占比达到 40%，或有上行流量且发送端选中 ICE 候选对的 RTT 达到 500 ms，编码预算立即进入 poor 档。继续使用媒体音设备和当前声道。连续六份含有效丢包测量的健康上行反馈才允许升一档。只测到较低 RTT 时保持保护。</li><li>使用网关的引擎将遥测与采播分开处理。单次通话内存队列最多等待 64 条，按采样顺序发送，临时网络错误和 HTTP 408、429、5xx 使用退避重试。每条最多尝试 32 次，约 45 秒后过期。退房时最多再给队列 5 秒。长时间离线、权限失效、强退进程或容量不足可能造成缺口。</li><li>排查时按应用、通话 ID 和 <code>sample_seq</code> 对齐样本。<code>sampled_at_ms</code> 是首次入队时终端的 Unix 毫秒时间，<code>upload_attempt</code> 从 1 起，重试或排队至少一秒的样本带 <code>replayed=true</code>。重试沿用序号与采集时间。终端时钟可能偏移，用量和账单以服务端记录为准。</li></ul>
+<h3 id="network-s2"><a href="#network-s2">1.7.0 应用隔离与迁移</a></h3>
+<ul><li>业务房间 ID 最长 72 个 UTF-8 字节，保留前缀 <code>ca17.</code> 由平台使用。服务端签发业务 Token 时应将 <code>iss</code> 设为 AppID、<code>aud</code> 设为 <code>catrtc-join</code>，绑定 <code>sub</code>、<code>room_id</code>、<code>scene</code>、<code>can_publish</code> 和 <code>can_subscribe</code>。使用 HS256 和 AppSecret 的 UTF-8 原文签名，<code>iat</code>、<code>exp</code> 为整数 Unix 秒，有效期不超过 3600 秒。</li><li>请重新编译宿主和依赖会话类型的模块。原单应用构造函数继续支持原网关，接入开放平台应改为绑定 AppID 和 UID 的构造函数。切换应用或账号请先离房，再创建新网关和引擎。</li><li>SDK 在取票、查询路由和上报降级时请求当前业务 Token，并校验网关返回的应用、用户和媒体会话信息。上报水晶球时使用换发的媒体凭证。请勿将两类 Token 写入日志或错误追踪。</li><li>业务侧仅使用逻辑房间 ID。跨应用可以复用相同房间 ID 和 UID，媒体房间由网关隔离。排障时请先在水晶球选择应用，再按逻辑房间 ID 和 UID 检索。</li><li>网关和信令默认要求 HTTPS 与 WSS。仅在隔离联调时可显式传入 <code>allowInsecureDevelopment: true</code>。若自行注入 HttpClient，请关闭自动重定向。</li><li>取票失败可能抛出异常。宿主应捕获异常并向业务服务核对授权，避免无限重试。切换路由、解除禁麦和重新上麦时始终以业务服务及 SFU 的当前授权为准。</li></ul>
+<h3 id="network-s3"><a href="#network-s3">按用户调音与屏蔽</a></h3>
+<div class="snippet"><div><span>csharp</span><button type="button" class="copy"><svg class="i sheets" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H5a2 2 0 0 0-2 2v10h2"/></svg><span>复制</span></button></div>
+<pre tabindex="0"><code>bool changed = rtc.SetRemoteUserVolume(<span class="string">&quot;1002&quot;</span>, 25);
+bool silenced = rtc.SetMuteRemoteAudioStream(<span class="string">&quot;1002&quot;</span>, <span class="keyword">true</span>);
+bool restored = rtc.SetMuteRemoteAudioStream(<span class="string">&quot;1002&quot;</span>, <span class="keyword">false</span>);</code></pre></div>
+<p>调节只影响当前听众，取值是 0 至 100 的线性音量，默认 100。例中恢复后音量为 25。全局和个人静音任何一个为真都不播放该路，静音期间继续解码。操作返回 <code>false</code> 表示未入房、UID 无效、指向自己或音量超出范围。可以在收到音轨前设置，换轨、重连和设备恢复时沿用该房间的选择，离房时清空。</p>
+<p>收到远端整轨静音信令时，SDK 清除该轨待播音频、本次采样的解码和渲染电平。若该 UID 没有其他活动音轨，下一次 <code>RemoteAudio</code> 采样的帧数为 0，电平与声道数为空。<code>RemoteAudio.Muted</code> 只表示当前听众的播放静音设置。远端恢复发布不会覆盖听众设置。仅关人声、继续推送伴奏时仍采样该音轨。</p>
+<h3 id="network-s4"><a href="#network-s4">授权与重连</a></h3>
+<ul><li>网关每次取票、查询路由、上报连接失败时都会调用 <code>BusinessTicketProvider</code>，通过 HTTPS 发送短期业务票。水晶球使用 RTC 票据。开发联调的 <code>developmentSeat</code> 只在未配置业务票的隔离网关生效。</li><li>监听 <code>OnRecoveryStateChanged</code> 区分重连和设备恢复。网络故障优先使用 LiveKit 原生重连。连接超时、信令断开、媒体失败等明确的临时断连在配置网关后会尝试重新取票，限时 30 秒。离房、踢出或重复身份不触发重入。房间或发言权限变更后不能依靠旧的开麦指令恢复。</li><li><code>PreferredRegion</code> 在签票请求中对应 <code>preferred_region</code>，已存在的房间仍沿用网关绑定。可从 <code>CatRtcConfig.Region</code> 和 <code>NodeId</code> 查看签票结果，旧网关返回空值。请勿在客户端拼接节点地址。</li><li>成功遥测返回 <code>data.rejoin_required=true</code>，或者原生重连期间网关确认同房有新版 CatRTC 路由时，引擎合并并发请求，向原网关重新取票。仅接受当前用户、当前房间且满足版本要求的授权。自动恢复沿用通话标识和首次测量，重新检查麦位权限，保留闭麦和下麦操作。原生失联和换票期间停止采集、丢弃本地发送队列。恢复时仅重新打开此前已成功开麦、且当前仍有授权及开麦意愿的会话。重连中可闭麦或下麦。只需关闭人声时调用 <code>SetMuteLocalMicIgnoreMusic(true)</code>，这项选择也会跨设备重建和自动重连保留。收到 <code>Reconnected</code> 后再尝试新的开麦操作。重新建连可能短时中断语音。旧网关未返回迁移指令时仍支持断线恢复。</li><li><code>ReportFallbackAsync(config, errorCode, detail)</code> 附带当前路由版本。订阅 <code>OnRoomRouteChanged</code> 后，每 10 秒检查新路由。网关已标识媒体节点时，同服务商迁移由引擎自动处理。原生重连期间每 2 秒检查一次。需要宿主处理的更高版本路由通过事件通知，再由宿主调用 <code>FetchRouteAsync(uid, roomId)</code> 核对房间和 <code>FetchJoinConfigAsync</code> 获取新配置。请求超时不触发自行选点。</li><li>双引擎宿主使用 <code>CatRtcDualEngineRouter</code> 依次调用 <code>JoinRoomAsync</code>、<code>HotSwitchProviderAsync</code> 和 <code>LeaveRoomAsync</code>。只在网关确认更新的 <code>RouteVersion</code> 时更换引擎。将切换后的有效麦位和用户闭麦选择传给路由器。重复通知不会反复重进，过期或跨房间的切换返回 <code>-1</code>。另一服务商的适配由宿主提供。</li></ul>
+<h3 id="network-s5"><a href="#network-s5">媒体音与设备</a></h3>
+<p>房间使用 <strong>WASAPI 共享模式</strong>，默认输入和输出均按 Windows 的 <code>Role.Multimedia</code> 选择。入房前可通过 <code>EnumerateInputDevices()</code>、<code>EnumerateOutputDevices()</code> 获取活动设备，选择共享模式输入并调用 <code>SetInputDevice(id, WindowsAudioDriverType.WasapiShared)</code> 和 <code>SetOutputDevice(id)</code>。手动切换设备需先退房。WASAPI 端点中断时 SDK 尝试重新打开播放设备，并检查麦位、用户当前开闭麦选择和发布权后再恢复采集。已指定设备时只尝试同一设备。即使设备没有报告异常，SDK 也会检查采集和播放回调是否推进。两个连续的半秒观察窗没有回调时尝试重建。数字静音和播放补零均算作正常回调。调度明显迟到时重新观察。恢复事件确认了设备回调，实际硬件听感仍需现场验证。失败时检查 1002，避免反复自动开麦。</p>
+<ul><li>在 Windows 隐私设置中允许桌面应用使用麦克风。进房需要有效输出设备，开麦还需要可用输入设备。遇到 <code>1001</code> 检查权限，遇到 <code>1002</code> 检查设备状态、占用和音频格式。</li><li>房间内以 48 kHz PCM 处理人声和伴奏，本机的共享端点格式取决于设备。手工创建配置时默认使用 <code>MusicStereo</code>。需要覆盖网关档位时，在进房前调用 <code>rtc.SetAudioProfile(CatAudioProfile.MusicStereo)</code>。</li><li><strong>共享外放路径启用 WebRTC 回声消除（AEC）。</strong> 以送往输出端的最终单声道或双声道混音为参考，丢弃过期参考。后级在 180 ms 内搜索残留回声的延迟，只有远端占主导且相关性强时才衰减残留。近端说话时快速释放衰减。系统用多帧播放参考跟踪最多四条反射路径。检测到双讲且近端声音持续被过度压低时，从麦克风帧减去匹配的延迟播放分量，再根据实测衰减与对齐后的处理结果平滑混合。参考过期后清除保护状态。耳机和听筒默认旁路 AEC。语音和音乐档对麦克风使用 WebRTC 自适应降噪，随后运行本地 RNNoise 神经网络。每帧 480 个单声道样本，按语音概率和近端能量与对齐后的原声混合，增加 10 ms 算法延迟。模型无法加载时保留 WebRTC 降噪。SDK 未额外开启 WebRTC 自动增益和高通滤波。RNNoise 自带的高通预处理仍然生效。伴奏在处理后混入，确认声卡直通时才旁路 AEC 和降噪。蓝牙设备的实际模式和音质取决于系统、驱动和设备。</li></ul>
+<h3 id="network-s6"><a href="#network-s6">弱网与恢复</a></h3>
+<p>上麦后自动使用新鲜的发送端 RTCP 反馈。上行丢包达到 3% 或上行往返时延达到 250 ms，连续两次从正常转为受限。丢包达到 10% 或时延达到 500 ms，立即转为较差。</p>
+<p>从 1.6.0 起，即使重传成功使 RTCP 显示零丢包，引擎也会评估本地发送成本。只有同一发送源相邻统计的发送速率至少 16 kbps、重传字节增量有效时，才计算 <code>TxRetransmitKbps / TxKbps</code>。连续两窗均达到 18% 时最多使用受限档，均达到 25% 时最多使用较差档。1.8.0 起单窗重传占比达到 40% 也可立即触发较差档。恢复时需要连续六个新鲜健康的上行 RTCP 窗，每次升一档。重传或发送端 ICE 保护生效后，在有重传测量的窗口中占比还需低于 8%，直到恢复正常档。缺少重传观测时沿用 RTCP 规则。单独收到重传观测可以降档，不能升档。接收方的补偿、丢包或 ICE 往返时延都不会触发上行调档。</p>
+<p>调整作用于当前 RTP 发送器，不重发轨道，不改变声道或音频设备。采集仍以 48 kHz 处理。</p>
+<div class="table"><table><thead><tr><th>音质档位</th><th>正常 good</th><th>受限 strained</th><th>较差 poor</th></tr></thead><tbody><tr><td>VoiceChat</td><td>48</td><td>36</td><td>24</td></tr><tr><td>MusicStereo</td><td>128</td><td>96</td><td>64</td></tr><tr><td>StudioDirect</td><td>192</td><td>144</td><td>96</td></tr></tbody></table></div>
+<p>表中单位为 kbps，表示编码目标上限。开销、冗余和变长编码会使 RTP 实测值与目标不同。加密语聊房禁用 RED 封装，保留 Opus 带内纠错协商。此限制由固定版本的 LiveKit 原生发布器在加密时执行。单连接模式会为 Opus 提议 NACK，只有服务端也接受时才请求重传。重传能否赶上播放时间受网络延迟和缓冲影响。未加密房可请求 RED，实际策略由双方协商决定。接收端由 WebRTC 处理抖动与丢包补偿。补偿采样数无法证明某一特定的冗余或纠错算法生效。</p>
+<p>接收端由 NetEq 持续调整缓冲。每个订阅独立观察网络抖动、补偿样本和 NACK。同一窗口出现至少 90 ms 抖动和 4,800 个补偿样本，或连续两次达到以下任一条件时，将该轨的最小缓冲提高 40 ms，上限 120 ms。连续五次恢复正常降低 40 ms，降至零时解除下限。</p>
+<ul><li>抖动达到 30 ms。</li><li>本周期补偿达到 1,440 个样本。</li><li>收到的音轨需要请求重传，且本周期补偿达到 480 个样本。</li></ul>
+<p>下限请求不代表实测延迟。实际值请用接收方的缓冲指标核对。服务端的重传预算需在兼容媒体节点启用。服务端重传预算与客户端编码目标分别生效。评估带宽时，<code>TxKbps</code> 已包含 RTP 负载重传，不能再加 <code>TxRetransmitKbps</code>。</p>
+<p>在 Windows x64 宿主中先初始化 CatRTC，避免提前调用 LiveKit 原生方法或为其注册其他 DLL 解析器。SDK 使用独立文件名的扩展运行库。未能加载扩展时沿用上游运行库和初始档位，不上报未经读回的码率。此时 NetEq 仍运行，额外的缓冲下限和扩展网络指标不可用。如果网络状态变化但缺少目标，请检查发布目录、进程架构与加载顺序。</p></details>
+<details class="fold" id="music"><summary>伴奏、人声与声道</summary><h3 id="music-s1"><a href="#music-s1">伴奏与人声处理</a></h3>
+<p>获得麦位授权且开麦成功后执行以下示例。人声与伴奏共用同一条麦克风轨，听众可以用按用户调音接口控制两者的总音量。</p>
+<div class="snippet"><div><span>csharp</span><button type="button" class="copy"><svg class="i sheets" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H5a2 2 0 0 0-2 2v10h2"/></svg><span>复制</span></button></div>
+<pre tabindex="0"><code>rtc.AdjustAudioMixingPlayoutVolume(35);
+rtc.AdjustAudioMixingPublishVolume(70);
+int status = <span class="keyword">await</span> Task.Run(() =&gt; rtc.PlayBackgroundMusic(<span class="string">&quot;song.wav&quot;</span>, loopCount: -1));
+<span class="keyword">if</span> (status != CatErrorCode.Ok) <span class="keyword">throw</span> <span class="keyword">new</span> InvalidOperationException($<span class="string">&quot;伴奏启动失败 {status}&quot;</span>);
+rtc.SetVoiceEffect(CatVoiceEffect.Bright);
+rtc.SetReverb(CatReverb.Room);
+rtc.SetInEarMonitoringVolume(30);
+bool listening = rtc.EnableInEarMonitoring(<span class="keyword">true</span>);</code></pre></div>
+<ul><li>支持本地 PCM16 WAV 文件，单声道或双声道，8 至 96 kHz，最长 10 分钟。预解码为 48 kHz 双声道，约需 11 MiB/分钟。建议在后台执行文件加载。播放一次传 1，无限循环传 -1。缺失文件、格式或参数错误返回 -2，未进房返回 -1，未成功开麦或发布权失效返回 -5。</li><li><code>PauseAudioMixing()</code> 暂停，<code>SetAudioMixingPositionMs(30000)</code> 跳到第 30 秒，<code>GetAudioMixingPositionMs()</code> 获取本轮进度，<code>ResumeAudioMixing()</code> 恢复，<code>StopAudioMixing()</code> 停止。本地与推流音量独立，范围 0 至 100，默认各 80。已在播放设备或网络队列中的少量样本可能延迟消失。</li><li><code>SetMuteLocalMicIgnoreMusic(true)</code> 只关人声并清除混响尾音，伴奏继续推送，采集设备仍打开。传 false 恢复人声。若需停止采集和所有上行，等待 <code>SetMicrophoneMutedAsync(true)</code>，本地伴奏继续播放。取消授权或下麦后，伴奏和耳返都停止。</li><li>人声先做回声处理，再经变声和混响，最后混入伴奏。用 <code>CatVoiceEffect.Original</code> 恢复原声，另有 <code>Bright</code> 和 <code>Deep</code>。混响有 <code>CatReverb.Off</code>、<code>Room</code>、<code>Hall</code>。耳返仅在开麦且 Windows 明确识别耳机时可用，默认关闭，音量范围 0 至 100。返回 false 时请检查设备。仅关闭耳返请传 <code>EnableInEarMonitoring(false)</code>。</li><li><code>OnMediaSample</code> 增加 <code>BgmState</code>、<code>BgmPositionMs</code>、<code>BgmLocalVolume</code>、<code>BgmPublishVolume</code>、<code>BgmPublishing</code>、<code>VoiceEffect</code>、<code>Reverb</code> 和 <code>EarMonitoring</code>。仅关人声时 <code>Muted</code> 为 true，人声采集与音量为空，此时仍可能有上行码率。<code>BgmPublishing</code> 表示本周期有非零增益伴奏帧实际混入发布轨。</li></ul>
+<h3 id="music-s2"><a href="#music-s2">声道协商和验收</a></h3>
+<ul><li><code>VoiceChat</code> 固定单声道。<code>MusicStereo</code> 与 <code>StudioDirect</code> 默认请求 48 kHz 双声道，单声道麦克风保持居中。只需要单声道上行时，在 <code>JoinRoomAudioAsync</code> 前调用 <code>rtc.SetMusicStereoEnabled(false)</code>。下次进房前可传 true 恢复。房间内修改返回 false。</li><li>网关通过 <code>catrtc_config.stereo_supported</code> 声明本次授权支持双声道。使用 <code>FetchJoinConfigAsync</code> 可自动解析，手动创建配置时仅在服务端明确确认后设置 <code>StereoSupported = true</code>。兼容 SFU 需在发布和更新 <code>catrtc-music-stereo</code> 麦克风音轨时保留立体声能力。能力缺失或为 false 时，上行将左右声道等权下混。音乐档的本地监听和远端订阅仍保留双声道处理。刷新 Token 不改变当前轨，重新取票并建房间连接时按新授权选择声道。</li><li><code>OnMediaSample</code> 的 <code>RequestedChannels</code> 是请求值，<code>TxChannels</code> 是本周期编码器实际接收的 PCM 声道数。<code>ChannelFallback</code> 为 <code>server</code> 表示请求双声道而服务端未声明支持。其他端报告 <code>capture</code> 表示采集或处理链降级，<code>negotiation</code> 表示媒体协商已确认回落。主动选单声道时无降级原因。无上行帧时不报 <code>TxChannels</code>。</li><li><code>RemoteAudio</code> 按 UID 提供 <code>RxChannels</code>，有解码帧才报告实际回调的 PCM 布局。<code>PlayoutChannels</code> 根据已收到渲染回调的 WASAPI 输出端点混音格式上报，未知、无设备或超过两声道时省略。双声道回调可能含两路完全相同的数据，设备格式也无法说明扬声器的实际听感。</li><li>端到端验收要在远端区分左右声道。测试使用左 700 Hz、右 1900 Hz。启动本地兼容 SFU 后，设置 <code>CATRTC_REQUIRE_STEREO=1</code> 运行 <code>SelfChecks --room-smoke</code> 校验双向分离度。未设置时测试模拟未声明能力的授权，检查双方下混后仍可听到两种频率。测试使用注入音源和输出，实机外放与耳机仍需单独验收。</li></ul></details>
+<details class="fold" id="events"><summary>本地诊断、回声验收与版本迁移</summary><h3 id="events-s1"><a href="#events-s1">水晶球与本地诊断</a></h3>
+<p>传入 <code>CatGatewayClient</code> 后，引擎使用当前房间 Token 以 Bearer 方式向 <code>v2/rtc/telemetry</code> 依次发送 <code>join</code>、周期性 <code>stats</code> 和 <code>leave</code>。无网关的 <code>new CatRtcEngine()</code> 仍可用业务下发的配置进房并接收本地快照，不会自动上传。采样目标间隔约一秒，网络或状态切换可能导致间隔变长。</p>
+<p>每次显式进房生成新的随机 <code>CallId</code>，对应 <code>call_id</code>。自动恢复期间保持不变，也不会额外上报离房。每条事件含 <code>SampleSeq</code>（<code>sample_seq</code>），从进房事件的 1 开始递增，断网时允许缺号。需要按运营商分析时，宿主可在取得授权后设置 <code>CatGatewayClient.Carrier</code>。只提供品牌名，最多 48 个 UTF-8 字节。默认省略 <code>carrier</code>，SDK 不读取 SIM，也不推测运营商。</p>
+<ul><li><code>JoinMs</code>（<code>join_ms</code>）和 <code>FirstAudioMs</code>（<code>first_audio_ms</code>）均从 SDK 开始连接计时，分别到首次连上媒体房、首次收到非空远端解码帧。后者包含等待对方开麦的时间，静音帧也计入。两个值使用单调时钟，自动重连不重置。首帧前省略后者。</li><li><code>ReconnectCount</code>（<code>reconnect_count</code>）累计已完成的媒体重连，排除首次连接、刷新凭证和单独重建设备。</li><li><code>EmittedSamples</code>（<code>emitted_samples</code>）为本周期各接收流 <code>jitterBufferEmittedCount</code> 增量之和，与补偿计数使用相同接收轨和时间窗。统计补偿比例时，只累加两个字段齐全且分母为正的配对记录，用补偿总数除以输出总数。首窗、换轨、计数回退或运行库缺少实测值时省略分母。</li></ul>
+<div class="table"><table><thead><tr><th>核对项</th><th>读数含义</th></tr></thead><tbody><tr><td>角色、静音与电平</td><td>按房间、UID、时间段对照 <code>OnMediaSample</code>。上麦后可以保持闭麦。开麦说话时查看 <code>AudioLevel</code>（0–100）和上行码率。</td></tr><tr><td>设备与路由</td><td><code>AudioMode</code> 为 <code>WASAPI_SHARED_MULTIMEDIA</code> 时表示共享媒体路径。<code>Input</code> 和 <code>Route</code> 反映可识别的端点类别。<code>SampleRateHz</code> 为系统共享混音格式的采样率，采集期间取输入，否则取输出。</td></tr><tr><td>回声消除</td><td>开麦时查看 <code>AecEnabled</code>。仅当回声处理器工作且收到新鲜播放参考时为 true。旁路或参考中断时为 false，未发布时为空。<code>AudioLevel</code> 取自发送前的处理结果。</td></tr><tr><td>发送策略</td><td><code>TxTargetKbps</code> 对应 <code>tx_target_kbps</code>，取发送器读回值。对照实际 <code>TxKbps</code>。新反馈驱动的 <code>NetworkState</code> 对应 <code>network_state</code>，缺测留空。<code>UplinkRttMs</code> 仅用于本地诊断。</td></tr><tr><td>降噪与丢包补偿</td><td><code>NsEnabled</code> 对应 <code>ns_enabled</code>，未采集人声时为空。<code>ConcealedSamples</code> 对应 <code>concealed_samples</code>，为当前周期各有效接收流实际补偿的样本数增量。首个窗口、计数回绕或数据不完整时为空。</td></tr><tr><td>神经降噪</td><td><code>NeuralNsEnabled</code> 对应 <code>neural_ns_enabled</code>。本周期麦克风帧经 RNNoise 处理时为 true，旁路时为 false，没有采集或人声静音时留空。模型内部可跳过静音帧推理。</td></tr><tr><td>抖动缓冲</td><td><code>JitterBufferMs</code> 和 <code>JitterTargetMs</code> 对应 <code>jitter_buffer_ms</code>、<code>jitter_target_ms</code>。将本周期实际与目标缓冲累计时长分别除以发出样本增量，按各轨样本量加权，单位为毫秒。没有发出样本时留空。</td></tr><tr><td>重传</td><td><code>TxRetransmitKbps</code> 对应 <code>tx_retransmit_kbps</code>，根据发送方重传字节差分计算。<code>RxNackCount</code> 对应 <code>rx_nack_count</code>，为接收方本周期发出的 NACK 报告总数。不能用它代替实际补回的包数。换轨、计数回绕或底层未提供时留空。</td></tr><tr><td>网络</td><td>收发码率按 RTP 字节增量计算。上行丢包取远端反馈，下行丢包按接收与丢失包增量计算。RTT 优先取选中候选对，抖动优先取接收端。首次采样、静音、换轨或统计不可用时，部分字段可能为空，不应补零。</td></tr><tr><td>声道</td><td>对照 <code>requested_channels</code>、<code>tx_channels</code>、<code>remote_audio[].rx_channels</code>、<code>playout_channels</code> 和 <code>channel_fallback</code>。例如服务端未声明能力时，音乐档可出现请求 2、上行 1、远端回调 2、降级原因 <code>server</code>。</td></tr><tr><td>伴奏与人声</td><td>用 <code>bgm_state</code>、<code>bgm_position_ms</code> 查看进度，以 <code>bgm_publishing</code> 核实伴奏是否进入发布轨。仅关人声时可同时出现 <code>muted=true</code> 和 <code>bgm_publishing=true</code>。</td></tr><tr><td>原始采集</td><td><code>CaptureLevel</code> 为回声消除前电平，<code>AudioLevel</code> 为处理后电平。未取得原始样本时保留空值。低于约 −60 dBFS 的信号会显示为 0。排查无声时请同时查看处理前后电平、远端解码帧和丢包补偿，避免将低电平当作断流。</td></tr><tr><td>逐用户接收</td><td><code>OnMediaSample</code> 回调中的 <code>RemoteAudio</code> 按 UID 汇总各轨本周期的 PCM 帧数和解码电平，并附有效静音状态、个人音量。水晶球每次发送最多 64 个用户。静音时解码电平仍可非零。</td></tr><tr><td>本地播放</td><td>每用户 <code>RenderedFrames</code> 与 <code>RenderedLevel</code> 统计调节音量后进入混音器的贡献。顶层同名字段反映设备回调实际读取的混音，排除补零。播放计量仅在本地，输出设备是否实际发声仍需听测。</td></tr></tbody></table></div>
+<p>联调时让各端轮流说话，核对发送端采集、上行以及接收端下行、解码、播放和实际听感。逐端执行闭麦、重开、下麦和重新上麦，观察对应方向变化及反向收听是否持续。多人的下行码率是汇总值，应结合逐轨回调排查。收到 <code>OnTelemetryError</code> 时检查统计可用性、网关响应和凭证。</p>
+<h3 id="events-s2"><a href="#events-s2">回声与音质验收</a></h3>
+<p>Windows x64 自动测试用延迟和反射路径模拟外放回声，分别测量回声衰减、近端独讲和双讲的人声变化。双讲测试还会独立检查输出中的远端相关分量和静音后的残留。强外放测试按秒检查独立近讲、带回声双讲和仅有回声的情况。远端声音接近满幅时，引擎会结合多帧延迟相关性判断是否需要保护较轻的近端讲话。实际设备上建议用两台分隔的终端轮流说话、再同时说话。检查远端回传声、近端吞字和音乐动态。请在目标声卡、扬声器和驱动组合上另做听测，避免叠加宿主的第二套回声消除。</p>
+<h3 id="events-s3"><a href="#events-s3">版本迁移</a></h3>
+<ol start="1"><li>更新包版本，清理旧发布目录，重新还原并发布。移除手动复制的旧 <code>catrtc_ffi.dll</code>，使用 NuGet 提供的 LiveKit 原生运行库。</li><li>改用有效的在线会话配置。需要确认开闭麦结果时，使用具体类型 <code>CatRtcEngine</code> 的 <code>SetMicrophoneMutedAsync</code>。兼容接口 <code>SetMuteLocalAudioStream</code> 不返回异步结果。注入网关后无需重复手工上报。</li><li>从 1.1.0 升级时检查网关的双声道能力和开闭麦逻辑。要保留原有单声道上行，可在进房前调用 <code>SetMusicStereoEnabled(false)</code>。房间已支持本地 WAV 伴奏、变声、混响和耳返。ASIO、WASAPI 独占和进程内录仍仅用于独立离线组件，房间引擎的相关兼容接口可能返回 <code>CatErrorCode.Unsupported</code>、<code>false</code> 或不执行操作。</li></ol>
+<p><a href="index.html">三端接入指南</a> · <a href="https://github.com/qssisok/catrtc-windows-sdk/issues" target="_blank" rel="noopener noreferrer">提交问题<svg class="i links" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6L10 14m0-9H5v14h14v-5"/></svg></a></p>
+<h3 id="events-s4"><a href="#events-s4">从源码构建</a></h3>
+<p>在仓库根目录使用 Python 3.12 运行 <code>python NativeAudio/prepare.py artifacts/native Keke.CatRTC.Net.1.9.4.nupkg</code>，从已下载的版本包恢复原生库并校验 SHA-256。省略最后一个参数时使用已认证的 GitHub CLI 下载锁定的构建产物，过期后改从对应 Release 恢复。再执行 <code>dotnet pack CatRTC.Net.csproj -c Release -o artifacts</code>。</p>
+<p><a href="https://github.com/qssisok/catrtc-windows-sdk/blob/v1.9.4/.github/workflows/native-audio.yml" target="_blank" rel="noopener noreferrer">原生构建流程<svg class="i links" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6L10 14m0-9H5v14h14v-5"/></svg></a> 固定了上游 LiveKit 提交、Rust 工具链、WebRTC 压缩包和 <a href="https://github.com/xiph/rnnoise/tree/v0.1" target="_blank" rel="noopener noreferrer">Xiph RNNoise v0.1<svg class="i links" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6L10 14m0-9H5v14h14v-5"/></svg></a> 源码校验值。模型编译在独立的本地库内，无需运行时下载。<code>NativeAudio/</code> 包含修改源码、构建和校验脚本。NuGet 的 <code>build-spec/</code> 和 <code>licenses/</code> 包含对应代码、构建信息和第三方许可。<code>osx-arm64</code> 运行库仅供相同 .NET 媒体核心联调，Windows 端点仍须在 Windows 上验证。</p></details></article>
+<nav class="pager" aria-label="翻页"><a href="index.html">返回接入概览</a><a class="page1" href="quality.html">水晶球与通话验收 <svg class="i next" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a></nav>
+<footer>CatRTC SDK · v1.9.4<a href="#top">回到顶部 ↑</a></footer></main>
+<aside class="rail"><h3>本页目录</h3><div class="outline"><a href="#install">1. 安装 SDK 与配置权限</a><a href="#auth">2. 接入业务鉴权</a><a href="#join">3. 进房收听</a><a href="#mic">4. 上下麦与开闭麦</a><a href="#leave">5. 退出房间</a><a href="#verify">6. 验证双向通话</a><a href="#more">进阶参考</a></div><section><h3>发行资源</h3><a href="https://github.com/qssisok/catrtc-ios-sdk/releases/tag/1.9.4" target="_blank" rel="noopener noreferrer">iOS SDK<svg class="i links" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6L10 14m0-9H5v14h14v-5"/></svg></a><a href="https://github.com/qssisok/catrtc-android-sdk/releases/tag/v1.9.4" target="_blank" rel="noopener noreferrer">Android SDK<svg class="i links" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6L10 14m0-9H5v14h14v-5"/></svg></a><a href="https://github.com/qssisok/catrtc-windows-sdk/releases/tag/v1.9.4" target="_blank" rel="noopener noreferrer">Windows SDK<svg class="i links" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6L10 14m0-9H5v14h14v-5"/></svg></a></section></aside></div>
+<dialog id="finder" aria-label="搜索文档"><div><svg class="i search" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/></svg><input type="search" id="query" aria-label="关键词" placeholder="输入平台、接口或问题…" autocomplete="off" maxlength="100"><button id="close" aria-label="关闭搜索">关闭</button></div>
+<div id="results"></div><small>↑ ↓ 选择　↵ 打开　Esc 关闭</small></dialog>
+</body></html>
