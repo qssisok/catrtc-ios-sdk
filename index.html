@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta name="description" content="CatRTC 1.9.7 · 语音 SDK 接入指南。实时语音 SDK 的安装、服务端签票、接口与通话质量排查。">
+<meta name="description" content="CatRTC 1.9.8 · 语音 SDK 接入指南。实时语音 SDK 的安装、服务端签票、接口与通话质量排查。">
 <title>语音 SDK 接入指南 · CatRTC 开发者文档</title>
 <link rel="canonical" href="https://qssisok.github.io/catrtc-ios-sdk/">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -20,7 +20,7 @@
 <button id="shade" aria-label="收起目录" hidden></button>
 <main id="main">
 <div class="crumb"><a href="index.html">文档中心</a><span>›</span>快速入门</div>
-<div class="title"><h1>语音 SDK 接入指南</h1><span>v1.9.7</span></div>
+<div class="title"><h1>语音 SDK 接入指南</h1><span>v1.9.8</span></div>
 <article><p class="lead">选择开发平台，在同一页完成 SDK 安装、进房、上下麦和首次双向通话。</p>
     <h2 id="clients">选择客户端</h2>
     <div class="platforms"><a class="platform" href="ios.html">
@@ -33,7 +33,7 @@
     <p>每篇都提供安装步骤、权限配置和可下载的 <code>VoiceRoom</code> 示例。已有业务取票和麦位接口时，直接选择上方平台即可。</p>
     <h2 id="flow">准备业务服务</h2>
     <ol class="steps">
-    <li><a href="start.html">获取网关地址与应用凭证</a><p>三端 SDK 1.9.7 常规通话兼容 1.9.1 网关。同一应用的各端共用 AppID 和 HTTPS 网关根地址，第三项配置为业务 Token。无需私有路径。</p></li>
+    <li><a href="start.html">获取网关地址与应用凭证</a><p>三端 SDK 1.9.8 常规通话兼容 1.9.1 网关。同一应用的各端共用 AppID 和 HTTPS 网关根地址，第三项配置为业务 Token。无需私有路径。</p></li>
     <li><a href="samples.html">在服务端签发业务 Token</a><p>AppSecret 只保存在业务服务端。用户首次进房时签发只允许收听的短期 Token。</p></li>
     <li><a href="api.html#s2">同步麦位权限</a><p>业务服务确认麦位后允许发布，用户主动开麦。下麦时撤销发布权限，保留收听。</p></li>
     </ol>
@@ -41,13 +41,13 @@
     <p>用两个不同账号进入同一房间，轮流说话，再同时发声。分别验证闭麦、下麦与网络恢复后的声音。</p>
     <a class="jump" href="quality.html"><svg class="i signal" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg> 水晶球指标与双向通话验收 <svg class="i next" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a>
     <h2 id="deployment">升级与上线检查</h2>
-    <p>1.9.7 修复 iOS 在 Xcode 26 上的构建问题，保留 iOS 和 Android 的外放双讲保护和低延迟恢复策略。三端 SDK 和遥测版本同步更新。升级后请在两台真机上复测双讲、残余回声和弱网恢复。</p>
+    <p>1.9.8 修复 Android 立体声外放时的回声参考错位，保留媒体音量控制和双讲保护。iOS 和 Windows 同步版本，三端接入接口不变。升级后请用两台真机<a href="android.html#verify">复测外放回声、双讲和弱网恢复</a>。</p>
     <p>从旧接入方式迁移时，先核对<a href="account.html">应用授权</a>和<a href="token.html">业务签票</a>，再按房间升级所有参与端。旧房间与 AppID 下的同名房间相互隔离。</p>
     <p>文档站仅托管接入指南和依赖包。上线前用实际的 HTTPS 网关和 WSS 媒体地址验证跨网连接。模拟断网和换票，确认重连后麦位、静音状态与服务端一致，并核对<a href="usage.html">用量</a>及<a href="billing.html">账单</a>。</p>
     <p><a href="releases.html">三端 SDK 与更新日志</a> · <a href="samples.html">六种语言的签票示例</a> · <a href="api.html">管理 API</a></p></article>
 
-<footer>CatRTC SDK · v1.9.7<a href="#top">回到顶部 ↑</a></footer></main>
-<aside class="rail"><h3>本页目录</h3><div class="outline"><a href="#clients">选择客户端</a><a href="#flow">准备业务服务</a><a href="#test">验证首次通话</a><a href="#deployment">升级与上线检查</a></div><section><h3>发行资源</h3><a href="https://github.com/qssisok/catrtc-ios-sdk/releases/tag/1.9.7" target="_blank" rel="noopener noreferrer">iOS SDK<svg class="i links" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6L10 14m0-9H5v14h14v-5"/></svg></a><a href="https://github.com/qssisok/catrtc-android-sdk/releases/tag/v1.9.7" target="_blank" rel="noopener noreferrer">Android SDK<svg class="i links" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6L10 14m0-9H5v14h14v-5"/></svg></a><a href="https://github.com/qssisok/catrtc-windows-sdk/releases/tag/v1.9.7" target="_blank" rel="noopener noreferrer">Windows SDK<svg class="i links" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6L10 14m0-9H5v14h14v-5"/></svg></a></section></aside></div>
+<footer>CatRTC SDK · v1.9.8<a href="#top">回到顶部 ↑</a></footer></main>
+<aside class="rail"><h3>本页目录</h3><div class="outline"><a href="#clients">选择客户端</a><a href="#flow">准备业务服务</a><a href="#test">验证首次通话</a><a href="#deployment">升级与上线检查</a></div><section><h3>发行资源</h3><a href="https://github.com/qssisok/catrtc-ios-sdk/releases/tag/1.9.8" target="_blank" rel="noopener noreferrer">iOS SDK<svg class="i links" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6L10 14m0-9H5v14h14v-5"/></svg></a><a href="https://github.com/qssisok/catrtc-android-sdk/releases/tag/v1.9.8" target="_blank" rel="noopener noreferrer">Android SDK<svg class="i links" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6L10 14m0-9H5v14h14v-5"/></svg></a><a href="https://github.com/qssisok/catrtc-windows-sdk/releases/tag/v1.9.8" target="_blank" rel="noopener noreferrer">Windows SDK<svg class="i links" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6L10 14m0-9H5v14h14v-5"/></svg></a></section></aside></div>
 <dialog id="finder" aria-label="搜索文档"><div><svg class="i search" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/></svg><input type="search" id="query" aria-label="关键词" placeholder="输入平台、接口或问题…" autocomplete="off" maxlength="100"><button id="close" aria-label="关闭搜索">关闭</button></div>
 <div id="results"></div><small>↑ ↓ 选择　↵ 打开　Esc 关闭</small></dialog>
 </body></html>
