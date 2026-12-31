@@ -1,5 +1,10 @@
 # CatRTCKit 版本记录
 
+## 1.9.5
+
+- CocoaPods、SwiftPM 和网关请求中的 SDK 版本统一为 1.9.5。iOS 保留 1.9.4 的取票、续期、媒体音和 3A 行为，业务接口无变化。
+- 更新三端接入指南。Android 1.9.5 内置与宿主隔离的 Protobuf Lite，标准 Maven 接入只需升级版本。
+
 ## 1.9.4
 
 - 新增 `CatGatewayClient.fromBusinessToken`。传入网关根地址、AppID 和服务端签发的业务 Token，客户端从票据读取 `userID` 与 `businessRoomID`，进房和续期沿用票据场景。网关负责验签与授权。
